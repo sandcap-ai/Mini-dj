@@ -25,7 +25,31 @@
 <section class="panel deck b" id="deck-b"><div class="deckhead">DECK B <span class="led"></span></div><div class="lcd"><div><div class="track" id="name-b">NESSUN BRANO</div><div class="counter" id="time-b">00:00 / 00:00</div></div><div><div class="bpmbox" id="bpm-b">--.-</div><div class="small" style="text-align:right">BPM</div></div></div><input type="file" accept="audio/*" id="file-b" aria-label="Carica brano B"><canvas class="wave" id="wave-b" title="Tocca per cercare nel brano"></canvas><div class="platterrow"><div class="jog" id="jog-b" role="slider" aria-label="Jog wheel B" tabindex="0"><div class="jogcore">B</div></div></div><div class="transport"><button class="cue" id="cue-b">CUE</button><button class="play" id="play-b">▶ PLAY</button><button id="sync-b">SYNC ⇐ A</button></div><div class="deckbottom"><div class="pitchpanel"><div class="field"><span>TEMPO / PITCH</span><strong class="pitchvalue" id="pitchval-b">+0.0%</strong></div><input class="pitch" type="range" id="pitch-b" min="-30" max="30" step="0.1" value="0" aria-label="Pitch B"><div class="small">-30%　　0　　+30%</div></div><div class="pitchside"><span class="small">TRIM</span><input type="range" id="trim-b" min="0" max="1.5" step=".01" value="1" aria-label="Trim B"></div></div><div class="tapline"><label>BPM BASE</label><input class="num" id="base-b" inputmode="decimal" type="number" min="40" max="250" placeholder="BPM"><button id="tap-b">TAP</button></div></section></div><div class="footer" id="foot">Audio locale sul dispositivo · Il SYNC usa i BPM inseriti o misurati col TAP</div></div><script>
 'use strict';const $=id=>document.getElementById(id);let ac,masterNode;const decks={};let lastSyncedDeck=null;function msg(s){$('status').textContent=s}function init(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();masterNode=ac.createGain();masterNode.gain.value=Number($('master').value);masterNode.connect(ac.destination);for(const id of ['a','b'])wire(id)}if(ac.state==='suspended')ac.resume();return ac}
 function wire(id){let d=decks[id],source=ac.createMediaElementSource(d.audio),low=ac.createBiquadFilter(),mid=ac.createBiquadFilter(),high=ac.createBiquadFilter(),trim=ac.createGain(),vol=ac.createGain(),cross=ac.createGain();low.type='lowshelf';low.frequency.value=320;mid.type='peaking';mid.frequency.value=1200;mid.Q.value=0.8;high.type='highshelf';high.frequency.value=3200;trim.gain.value=1;vol.gain.value=.85;source.connect(low).connect(mid).connect(high).connect(trim).connect(vol).connect(cross).connect(masterNode);Object.assign(d,{low,mid,high,trim,vol,cross});setEq(id);updateLevels()}
-function estimateBPM(buffer){const sr=buffer.sampleRate,channel=buffer.getChannelData(0),step=Math.max(1,Math.round(sr*.01)),start=Math.min(channel.length,Math.floor(sr*5)),end=Math.min(channel.length,start+Math.floor(sr*75)),length=Math.floor((end-start)/step);if(length<400)return null;const env=new Float32Array(length);for(let i=0;i<length;i++){let sum=0;const from=start+i*step;for(let j=from;j<Math.min(from+step,end);j+=4){let x=channel[j];sum+=x*x}env[i]=Math.sqrt(sum/(step/4||1))}const onset=new Float32Array(length);let avg=0;for(let i=1;i<length;i++){const rise=Math.max(0,env[i]-env[i-1]);onset[i]=rise;avg+=rise}avg/=length;if(avg<.00005)return null;let best=0,bestScore=0;for(let bpm=70;bpm<=180;bpm+=.5){let lag=Math.round(60*sr/(bpm*step)),score=0,energy=0;for(let i=lag;i<length;i++){score+=onset[i]*onset[i-lag];energy+=onset[i]*onset[i]}score/=Math.sqrt(energy*energy+1e-12);if(score>bestScore){bestScore=score;best=bpm}}if(!best||bestScore<.035)return null;return Math.round(best*10)/10}
+function estimateBPM(buffer){
+const sr=buffer.sampleRate,channel=buffer.getChannelData(0),step=Math.max(1,Math.round(sr*.01));
+const start=Math.min(channel.length,Math.floor(sr*3)),end=Math.min(channel.length,start+Math.floor(sr*75));
+const length=Math.floor((end-start)/step);if(length<400)return null;
+const env=new Float32Array(length);
+for(let i=0;i<length;i++){let sum=0,n=0;const from=start+i*step;for(let j=from;j<Math.min(from+step,end);j+=4){let x=channel[j];sum+=x*x;n++}env[i]=Math.sqrt(sum/Math.max(1,n))}
+const onset=new Float32Array(length);let average=0;
+for(let i=2;i<length;i++){const rise=Math.max(0,env[i]-env[i-2]);onset[i]=rise;average+=rise}
+average/=length;if(average<.00005)return null;
+const hopSeconds=step/sr;
+const scoreAt=bpm=>{const lag=60/(bpm*hopSeconds);let score=0,energy=0;
+const a=Math.floor(lag),fraction=lag-a;
+for(let i=a+2;i<length;i++){const previous=onset[i-a]*(1-fraction)+onset[i-a-1]*fraction;score+=onset[i]*previous;energy+=onset[i]*onset[i]}
+return score/Math.max(energy,1e-12)};
+let best=0,bestScore=0;
+for(let bpm=65;bpm<=200;bpm+=.5){const value=scoreAt(bpm);if(value>bestScore){bestScore=value;best=bpm}}
+if(!best||bestScore<.035)return null;
+// Resolve common half-time ambiguity without doubling every slower recording.
+// Only prefer the doubled pulse if its independent autocorrelation is substantial.
+if(best>=70&&best<=100){
+let fastBpm=best*2,fastScore=scoreAt(fastBpm);
+if(fastScore>=bestScore*.63&&fastScore>=.065)best=fastBpm;
+}
+return Math.round(best*10)/10;
+}
 function detectBeatOffset(buffer,bpm){
 if(!Number.isFinite(bpm)||bpm<=0)return null;
 const samples=buffer.getChannelData(0),sr=buffer.sampleRate,step=Math.max(1,Math.round(sr*.005)),period=60/bpm;
