@@ -23,6 +23,54 @@
 .wave{height:90px}.meterline,.mastermeter{display:flex;align-items:center;gap:7px;margin-top:8px}.metertrack{position:relative;flex:1;height:12px;background:#050b12;border-radius:3px;border:1px solid #41515b;overflow:hidden}.meterfill{height:100%;width:0%;background:linear-gradient(90deg,#22be81 0%,#b1d947 70%,#f6a62d 88%,#ed4444 100%);transition:width 70ms linear}.peakled{position:absolute;right:0;top:1px;bottom:1px;width:5px;background:#6e1b1b}.peakled.clipping{background:#ff4545;box-shadow:0 0 6px red}.mastermeter{margin:14px 0 2px}
 .wavezoom-control{display:flex;align-items:center;gap:7px;margin:6px 0 2px}.wavezoom-control label{font-size:10px;color:#a9bbc9;white-space:nowrap}.wavezoom-control input{flex:1;min-width:0}.wavezoom-control span{font-size:14px;color:#b8cad7}.wavezoom-control output{min-width:30px;text-align:right;font:700 11px monospace;color:#8ae2f5}
 .hotcue-details,.loop-details{margin-bottom:8px}.hotcue-details summary,.loop-details summary{cursor:pointer;list-style:revert;padding:9px 6px;color:#c3dce9;font-size:12px;font-weight:800;touch-action:manipulation}.hotcue-details summary::marker,.loop-details summary::marker{color:#69dfff}.hotcue-hint{float:right;font-weight:400;color:#86a3b6;font-size:10px}.hotcue-note{font-size:10px;color:#8ca6b8;margin:4px 0 6px}.hotcue-details .hotrow{margin-bottom:8px}
+
+/* Hardware-style DJ mixer faders: channel, crossfader and master */
+.mixer input[type="range"]#crossfader,
+.mixer input[type="range"]#master,
+.mixer .channelvol input[type="range"]{
+  -webkit-appearance:none;appearance:none;accent-color:unset;
+  background:transparent;border:0;outline-offset:5px;cursor:pointer;
+  touch-action:none;
+}
+.mixer #crossfader,.mixer #master{height:42px;width:100%;padding:0 3px}
+.mixer .channelvol input[type="range"]{width:42px;height:120px;padding:0}
+.mixer #crossfader::-webkit-slider-runnable-track,
+.mixer #master::-webkit-slider-runnable-track{
+  height:9px;border-radius:2px;border:1px solid #566373;
+  background:linear-gradient(90deg,#02060c,#1c2732 48%,#02060c 52%,#182632 100%);
+  box-shadow:inset 0 2px 4px #000,inset 0 0 0 1px #0a111b,0 1px 0 #647384;
+}
+.mixer .channelvol input::-webkit-slider-runnable-track{
+  width:9px;border-radius:2px;border:1px solid #566373;
+  background:linear-gradient(90deg,#02060c,#263440 52%,#050a11);
+  box-shadow:inset 0 2px 5px #000,0 1px 0 #647384;
+}
+.mixer #crossfader::-webkit-slider-thumb,
+.mixer #master::-webkit-slider-thumb,
+.mixer .channelvol input::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:22px;height:34px;border:1px solid #0a1016;border-radius:4px;
+  background:linear-gradient(90deg,#586777 0%,#d8e0e7 19%,#8f9ca8 42%,#4d5a69 50%,#aab7c3 60%,#dce4eb 82%,#647585 100%);
+  box-shadow:inset 0 1px 1px #fff9,0 3px 5px #000c,0 0 0 1px #728292;
+}
+.mixer #crossfader::-webkit-slider-thumb,
+.mixer #master::-webkit-slider-thumb{margin-top:-13px}
+.mixer .channelvol input::-webkit-slider-thumb{
+  width:35px;height:22px;
+  background:linear-gradient(#657586 0%,#e3e8ed 20%,#9ba8b4 42%,#45515f 50%,#aebac5 60%,#e4e9ef 82%,#647484 100%);
+}
+/* Firefox */
+.mixer input#crossfader::-moz-range-track,.mixer input#master::-moz-range-track{
+  height:9px;background:#111c28;border:1px solid #566373;border-radius:2px;box-shadow:inset 0 2px 4px #000
+}
+.mixer .channelvol input::-moz-range-track{width:9px;background:#111c28;border:1px solid #566373;border-radius:2px}
+.mixer input#crossfader::-moz-range-thumb,.mixer input#master::-moz-range-thumb{
+  width:22px;height:34px;border:1px solid #0a1016;border-radius:4px;background:linear-gradient(90deg,#67798a,#e2e8ef 30%,#586777 50%,#d4dde5 75%,#697987);box-shadow:0 3px 5px #000a
+}
+.mixer .channelvol input::-moz-range-thumb{
+  width:35px;height:22px;border:1px solid #0a1016;border-radius:4px;background:linear-gradient(#697989,#e3e8ed 30%,#566575 50%,#d4dde5 75%,#697987);box-shadow:0 3px 5px #000a
+}
+@media(max-width:850px){.mixer .channelvol input[type="range"]{height:85px}}
 </style></head><body><div class="shell"><div class="sr-only" id="status" role="status" aria-live="polite">● PRONTO</div><div class="layout">
 <section class="panel deck a" id="deck-a"><div class="deckhead">DECK A <span class="led"></span></div><div class="lcd"><div><div class="track" id="name-a">NESSUN BRANO</div><div class="counter" id="time-a">00:00 / 00:00</div></div><div><div class="bpmbox" id="bpm-a">--.-</div><div class="small" style="text-align:right">BPM</div></div></div><input type="file" accept="audio/*" id="file-a" aria-label="Carica brano A"><canvas class="wave" id="wave-a" title="Tocca per cercare nel brano"></canvas><div class="wavezoom-control"><label for="wavezoom-a">ZOOM WAVEFORM</label><span>−</span><input id="wavezoom-a" type="range" min="1" max="32" step="1" value="1" aria-label="Zoom waveform Deck A"><span>+</span><output id="wavezoomval-a">1×</output></div><div class="meterline"><span class="small">LEVEL</span><div class="metertrack"><div class="meterfill" id="meter-a"></div><span class="peakled" id="clip-a"></span></div></div><div class="platterrow"><div class="jog" id="jog-a" role="slider" aria-label="Jog wheel A" tabindex="0"><div class="jogcore">A</div></div></div><div class="transport"><button class="cue" id="cue-a">CUE</button><button class="play" id="play-a">▶ PLAY</button><button id="sync-a">SYNC ⇐ B</button></div><div class="performance"><details class="hotcue-details" id="hotdetails-a"><summary>HOT CUE <span class="hotcue-hint">mostra / nascondi</span></summary><div class="hotcue-note">Tieni premuto un punto per riscriverlo</div><div class="hotrow"><button type="button" class="hotcue" id="hot-a-1" aria-label="Hot Cue 1 Deck A">1</button><button type="button" class="hotcue" id="hot-a-2" aria-label="Hot Cue 2 Deck A">2</button><button type="button" class="hotcue" id="hot-a-3" aria-label="Hot Cue 3 Deck A">3</button><button type="button" class="hotcue" id="hot-a-4" aria-label="Hot Cue 4 Deck A">4</button></div></details><details class="loop-details" id="loopdetails-a"><summary>LOOP <span class="hotcue-hint">mostra / nascondi</span></summary><div class="small">DURATA (battute)</div><div class="looprow"><button type="button" class="loopbtn" id="loop-a-1">1</button><button type="button" class="loopbtn" id="loop-a-2">2</button><button type="button" class="loopbtn" id="loop-a-4">4</button><button type="button" class="loopbtn" id="loop-a-8">8</button><button type="button" class="loopbtn" id="loop-a-16">16</button><button type="button" class="loopoff" id="loopoff-a">EXIT</button></div></details></div></section>
 <section class="panel mixer"><div class="mixhead">MIXER</div><div class="alignline"><button id="align-beat" type="button">ALIGN BEAT</button></div><div class="eqgrid"><div class="channel"><div class="chlabel">DECK A</div><div class="knobgroup" id="knobs-a"></div><div class="channelvol"><input id="vol-a" type="range" min="0" max="1" value=".85" step=".01" aria-label="Canale A volume"></div><div class="small">LEVEL</div></div><div class="channel"><div class="chlabel">DECK B</div><div class="knobgroup" id="knobs-b"></div><div class="channelvol"><input id="vol-b" type="range" min="0" max="1" value=".85" step=".01" aria-label="Canale B volume"></div><div class="small">LEVEL</div></div></div><div class="cross"><div class="crosshead"><strong>A</strong><strong>CROSSFADER</strong><strong>B</strong></div><input id="crossfader" type="range" min="0" max="1" value=".5" step=".001" aria-label="Crossfader"></div><div class="mastermeter"><span class="small">MASTER LEVEL</span><div class="metertrack"><div class="meterfill" id="meter-master"></div><span class="peakled" id="clip-master"></span></div></div><div class="master">MASTER <input id="master" type="range" min="0" max="1" value=".9" step=".01" aria-label="Volume master"></div></section>
