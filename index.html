@@ -45,8 +45,20 @@ if(!best||bestScore<.035)return null;
 // Resolve common half-time ambiguity without doubling every slower recording.
 // Only prefer the doubled pulse if its independent autocorrelation is substantial.
 if(best>=70&&best<=100){
-let fastBpm=best*2,fastScore=scoreAt(fastBpm);
-if(fastScore>=bestScore*.63&&fastScore>=.065)best=fastBpm;
+// Check whether there are meaningful transient attacks between the slower beats.
+// A DnB break often emphasizes beats 2 and 4, which otherwise yield half-tempo.
+const fastBpm=best*2,fastScore=scoreAt(fastBpm);
+const halfSamples=60/(fastBpm*hopSeconds),periodSamples=halfSamples*2;
+let main=0,between=0;
+for(let i=0;i<length;i++){
+ const phase=((i%periodSamples)+periodSamples)%periodSamples;
+ const distance=Math.min(phase,periodSamples-phase);
+ if(distance<periodSamples*.12)main+=onset[i];
+ else if(Math.abs(phase-halfSamples)<periodSamples*.12)between+=onset[i];
+}
+// Prefer double time only when the fast beat has detectable rhythmic support.
+if(fastScore>=Math.max(.035,bestScore*.32)&&
+   (fastScore>=bestScore*.48||between>=main*.23))best=fastBpm;
 }
 return Math.round(best*10)/10;
 }
