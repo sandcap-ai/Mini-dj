@@ -432,6 +432,44 @@ body:fullscreen,html:fullscreen{background:#0b0d11}
 #library-panel #library-clear{color:#ffc17d;border-color:#b08052;background:linear-gradient(#47362b,#29241f)}
 #library-panel #library-clear svg{width:21px;height:21px}
 #library-panel #library-delete{color:#e7a3a3;border-color:#8c5353}
+
+/* Libreria responsiva: l'elenco usa tutto lo spazio rimanente.
+   100dvh segue il viewport visibile, anche entrando e uscendo dal fullscreen. */
+#library-panel{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+#library-panel .library-list{align-content:start;grid-auto-rows:max-content;overscroll-behavior:contain}
+@media(max-width:850px){
+ body[data-section-view="library-panel"] .shell{
+  display:flex;flex-direction:column;
+  box-sizing:border-box;
+  height:100vh;height:100dvh;
+  min-height:0;overflow:hidden;
+ }
+ body[data-section-view="library-panel"] .shell>.layout{display:none}
+ body[data-section-view="library-panel"] #library-panel{
+  display:flex;flex-direction:column;
+  flex:1 1 0%;min-height:0;max-height:none;height:auto;
+  margin:4px 0 0;overflow:hidden;
+ }
+ #library-panel .library-head,
+ #library-panel .library-sets,
+ #library-panel .library-controls,
+ #library-panel .library-track-head{flex:0 0 auto;min-width:0}
+ #library-panel .library-sets{flex-wrap:nowrap}
+ #library-panel .library-sets label{flex:0 0 auto}
+ #library-panel .library-sets select{flex:1 1 auto;width:0;min-width:0;max-width:100%}
+ #library-panel .library-controls{flex-wrap:nowrap}
+ #library-panel .library-controls input[type="search"]{flex:1 1 auto;width:0;min-width:0;max-width:100%}
+ #library-panel .library-list{
+  flex:1 1 0%;min-height:0;
+  max-height:none;height:auto;
+  overflow-x:hidden;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  padding-bottom:4px;
+ }
+}
+@media(min-width:851px){
+ #library-panel .library-list{max-height:min(70dvh,850px)}
+}
 </style></head><body data-section-view="deck-a"><button id="fullscreen-toggle" type="button" aria-label="Attiva schermo intero" aria-pressed="false">⛶</button><div class="shell"><div class="status" id="status" role="status" aria-live="polite" hidden></div><div class="layout">
 <section class="panel deck a" id="deck-a"><div class="deckhead">DECK A <span class="led"></span></div><div class="lcd"><div><div class="track" id="name-a">NESSUN BRANO</div><div class="counter" id="time-a">00:00 / 00:00</div></div><div><div class="bpmbox" id="bpm-a">--.-</div><div class="small" style="text-align:right">BPM</div></div></div><canvas class="wave" id="wave-a" title="Tocca per cercare nel brano"></canvas><div class="wavezoom-control"><label for="wavezoom-a">ZOOM WAVEFORM</label><span>−</span><input id="wavezoom-a" type="range" min="1" max="32" step="1" value="1" aria-label="Zoom waveform Deck A"><span>+</span><output id="wavezoomval-a">1×</output></div><div class="meterline"><span class="small">LEVEL</span><div class="metertrack"><div class="meterfill" id="meter-a"></div><span class="peakled" id="clip-a"></span></div></div><div class="platterrow"><div class="jog" id="jog-a" role="slider" aria-label="Jog wheel A" tabindex="0"><div class="jogcore">A</div></div></div><div class="transport"><button class="cue" id="cue-a">CUE</button><button class="play" id="play-a">▶ PLAY</button><button id="sync-a">SYNC ⇐ B</button></div><div class="sync-result" id="sync-result-a" role="status" aria-live="polite" hidden></div><div class="performance"><details class="deck-library-list" aria-label="Libreria brani Deck A"><summary class="deck-library-heading">LIBRERIA · DECK A</summary><div class="library-list" id="library-list-a"><div class="library-empty">Nessun brano caricato nella libreria.</div></div></details><details class="hotcue-details" id="hotdetails-a"><summary>HOT CUE</summary><div class="hotcue-note">Tieni premuto un punto per riscriverlo</div><div class="hotrow"><button type="button" class="hotcue" id="hot-a-1" aria-label="Hot Cue 1 Deck A">1</button><button type="button" class="hotcue" id="hot-a-2" aria-label="Hot Cue 2 Deck A">2</button><button type="button" class="hotcue" id="hot-a-3" aria-label="Hot Cue 3 Deck A">3</button><button type="button" class="hotcue" id="hot-a-4" aria-label="Hot Cue 4 Deck A">4</button></div></details><details class="loop-details" id="loopdetails-a"><summary>LOOP</summary><div class="small">DURATA (battute)</div><div class="looprow"><button type="button" class="loopbtn" id="loop-a-1">1</button><button type="button" class="loopbtn" id="loop-a-2">2</button><button type="button" class="loopbtn" id="loop-a-4">4</button><button type="button" class="loopbtn" id="loop-a-8">8</button><button type="button" class="loopbtn" id="loop-a-16">16</button><button type="button" class="loopoff" id="loopoff-a">EXIT</button></div></details></div></section>
 <section class="panel mixer" id="mixer-panel"><div class="mixhead">MIXER</div><div class="alignline"><button id="align-beat" type="button">ALIGN BEAT</button></div><div class="eqgrid"><div class="channel"><div class="chlabel">DECK A</div><div class="knobgroup" id="knobs-a"></div><div class="channelvol"><input id="vol-a" type="range" min="0" max="1" value=".85" step=".01" aria-label="Canale A volume"></div><div class="small">LEVEL</div></div><div class="channel"><div class="chlabel">DECK B</div><div class="knobgroup" id="knobs-b"></div><div class="channelvol"><input id="vol-b" type="range" min="0" max="1" value=".85" step=".01" aria-label="Canale B volume"></div><div class="small">LEVEL</div></div></div><div class="cross"><div class="crosshead"><strong>A</strong><strong>CROSSFADER</strong><strong>B</strong></div><input id="crossfader" type="range" min="0" max="1" value=".5" step=".001" aria-label="Crossfader"></div><div class="mastermeter"><span class="small">MASTER LEVEL</span><div class="metertrack"><div class="meterfill" id="meter-master"></div><span class="peakled" id="clip-master"></span></div></div><div class="master">MASTER <input id="master" type="range" min="0" max="1" value=".9" step=".01" aria-label="Volume master"></div></section>
