@@ -520,7 +520,7 @@ function makeDeck(id){const audio=new Audio();audio.preload='metadata';audio.pre
   if(!audio.src||!other.audio.src){syncMsg(id,'● SYNC BLOCCATO: CARICA DUE BRANI');return}
    if(!d.base||!other.base){syncMsg(id,'● SYNC BLOCCATO: BPM MANCANTI SU DECK '+(!d.base?id.toUpperCase():'')+(!d.base&&!other.base?' E ':'')+(!other.base?(id==='a'?'B':'A'):'')+' · CONTROLLA I NUMERI BPM');return}
   const target=other.base*other.rate/d.base;
-  if(!Number.isFinite(target)||target<.7||target>1.3){syncMsg(id,'● SYNC BLOCCATO: '+d.base.toFixed(1)+' → '+(other.base*other.rate).toFixed(1)+' BPM · SERVIREBBE VELOCITÀ '+Math.round(target*100)+'% (LIMITE 70–130%)');return}
+  if(!Number.isFinite(target)||target<.7||target>1.3){syncMsg(id,'● SYNC IMPOSSIBILE: I DUE BRANI HANNO VELOCITÀ TROPPO DIVERSE ('+d.base.toFixed(1)+' E '+(other.base*other.rate).toFixed(1)+' BPM). SCEGLI DUE BRANI CON BPM PIÙ SIMILI. LIMITE SYNC: ±30%.');return}
   d.rate=target;
   audio.playbackRate=target;
   lastSyncedDeck=id;
