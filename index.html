@@ -265,6 +265,60 @@ body:fullscreen,html:fullscreen{background:#0b0d11}
 .lcd .track{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lcd>div:last-child{white-space:nowrap}
 @media(max-width:430px){.lcd{gap:5px}.lcd .counter{font-size:clamp(13px,4vw,18px)}.lcd .bpmbox{font-size:clamp(18px,6vw,24px)}}
+
+/* Compact mobile-first layout: flat surfaces and reduced vertical whitespace */
+.shell{padding:5px;max-width:1560px}
+.top{padding:6px 9px;border-radius:3px;box-shadow:none}
+.layout{gap:4px;margin-top:4px}
+.panel{padding:7px;border-radius:2px;box-shadow:none}
+.deckhead{padding:2px 1px 5px}
+.lcd{margin:5px 0;padding:5px 6px;gap:4px;box-shadow:none}
+.deck-load{margin:3px 0 5px;padding:6px}
+.deck-library-list{margin:4px 0 5px;padding:3px 0;border:0;border-top:1px solid #41464e;border-bottom:1px solid #41464e;border-radius:0;background:transparent}
+.deck-library-heading{padding:2px 4px;margin:0 0 3px}
+.deck-library-list .library-list{max-height:118px;gap:1px}
+.deck-library-list .library-row{padding:2px 3px;border:0;border-bottom:1px solid #30353b;border-radius:0;background:transparent;gap:4px;flex-wrap:nowrap}
+.deck-library-list .library-row button{padding:4px 5px;font-size:10px;white-space:nowrap}
+.deck-library-list .library-bpm{flex-basis:43px;font-size:10px}
+.deck-library-list .library-name{font-size:11px}
+.wave{height:78px}
+.wavezoom-control{margin:2px 0;padding:0}
+.meterline{margin-top:3px}
+.platterrow{padding:9px 0}
+.jog{width:min(38vw,165px)}
+.transport{gap:4px}
+.transport button{padding:7px 3px}
+.alignline{margin-top:4px}
+.alignline button{padding:6px}
+.performance{margin:5px 0;padding:4px;border-radius:2px}
+.hotcue-details summary,.loop-details summary{padding:5px}
+.hotrow,.looprow{gap:3px;margin-bottom:4px}
+.hotrow button,.looprow button{padding:6px 2px}
+.deckbottom{margin-top:8px}
+.tapline{margin-top:6px}
+.mixer{padding:7px}
+.mixhead{padding:6px 0}
+.eqgrid{margin-top:7px;gap:4px}
+.channel{padding:5px 2px;border-radius:0}
+.knobgroup{gap:6px;margin-top:6px}
+.channelvol{margin-top:7px}
+.cross{margin-top:9px;padding:7px}
+.master{margin-top:7px}
+.library{margin-top:5px;padding:7px;border-radius:2px;box-shadow:none}
+.library-sets{margin-top:5px}
+.library-controls{margin:5px 0}
+.library-hint{margin:4px 0}
+.footer{margin-top:5px}
+@media(max-width:570px){
+ .shell{padding:3px}
+ .top{padding:5px 8px}
+ .layout{gap:4px;margin-top:4px}
+ .panel{padding:6px}
+ .jog{width:min(40vw,158px)}
+ .wave{height:70px}
+ .deck-library-list .library-list{max-height:105px}
+ .mixer{padding:6px}
+}
 </style></head><body><button id="fullscreen-toggle" type="button" aria-label="Attiva schermo intero" aria-pressed="false">⛶</button><div class="shell"><div class="status" id="status" role="status" aria-live="polite">● PRONTO</div><div class="layout">
 <section class="panel deck a" id="deck-a"><div class="deckhead">DECK A <span class="led"></span></div><div class="lcd"><div><div class="track" id="name-a">NESSUN BRANO</div><div class="counter" id="time-a">00:00 / 00:00</div></div><div><div class="bpmbox" id="bpm-a">--.-</div><div class="small" style="text-align:right">BPM</div></div></div><button type="button" class="deck-load" id="browse-a">♫ LIBRERIA · CARICA A</button><canvas class="wave" id="wave-a" title="Tocca per cercare nel brano"></canvas><div class="deck-library-list" aria-label="Libreria brani Deck A"><div class="deck-library-heading">LIBRERIA · DECK A <span class="small">BPM</span></div><div class="library-list" id="library-list-a"><div class="library-empty">Nessun brano caricato nella libreria.</div></div></div><div class="wavezoom-control"><label for="wavezoom-a">ZOOM WAVEFORM</label><span>−</span><input id="wavezoom-a" type="range" min="1" max="32" step="1" value="1" aria-label="Zoom waveform Deck A"><span>+</span><output id="wavezoomval-a">1×</output></div><div class="meterline"><span class="small">LEVEL</span><div class="metertrack"><div class="meterfill" id="meter-a"></div><span class="peakled" id="clip-a"></span></div></div><div class="platterrow"><div class="jog" id="jog-a" role="slider" aria-label="Jog wheel A" tabindex="0"><div class="jogcore">A</div></div></div><div class="transport"><button class="cue" id="cue-a">CUE</button><button class="play" id="play-a">▶ PLAY</button><button id="sync-a">SYNC ⇐ B</button></div><div class="sync-result" id="sync-result-a" role="status" aria-live="polite" hidden></div><div class="performance"><details class="hotcue-details" id="hotdetails-a"><summary>HOT CUE <span class="hotcue-hint">mostra / nascondi</span></summary><div class="hotcue-note">Tieni premuto un punto per riscriverlo</div><div class="hotrow"><button type="button" class="hotcue" id="hot-a-1" aria-label="Hot Cue 1 Deck A">1</button><button type="button" class="hotcue" id="hot-a-2" aria-label="Hot Cue 2 Deck A">2</button><button type="button" class="hotcue" id="hot-a-3" aria-label="Hot Cue 3 Deck A">3</button><button type="button" class="hotcue" id="hot-a-4" aria-label="Hot Cue 4 Deck A">4</button></div></details><details class="loop-details" id="loopdetails-a"><summary>LOOP <span class="hotcue-hint">mostra / nascondi</span></summary><div class="small">DURATA (battute)</div><div class="looprow"><button type="button" class="loopbtn" id="loop-a-1">1</button><button type="button" class="loopbtn" id="loop-a-2">2</button><button type="button" class="loopbtn" id="loop-a-4">4</button><button type="button" class="loopbtn" id="loop-a-8">8</button><button type="button" class="loopbtn" id="loop-a-16">16</button><button type="button" class="loopoff" id="loopoff-a">EXIT</button></div></details></div></section>
 <section class="panel mixer"><div class="mixhead">MIXER</div><div class="alignline"><button id="align-beat" type="button">ALIGN BEAT</button></div><div class="eqgrid"><div class="channel"><div class="chlabel">DECK A</div><div class="knobgroup" id="knobs-a"></div><div class="channelvol"><input id="vol-a" type="range" min="0" max="1" value=".85" step=".01" aria-label="Canale A volume"></div><div class="small">LEVEL</div></div><div class="channel"><div class="chlabel">DECK B</div><div class="knobgroup" id="knobs-b"></div><div class="channelvol"><input id="vol-b" type="range" min="0" max="1" value=".85" step=".01" aria-label="Canale B volume"></div><div class="small">LEVEL</div></div></div><div class="cross"><div class="crosshead"><strong>A</strong><strong>CROSSFADER</strong><strong>B</strong></div><input id="crossfader" type="range" min="0" max="1" value=".5" step=".001" aria-label="Crossfader"></div><div class="mastermeter"><span class="small">MASTER LEVEL</span><div class="metertrack"><div class="meterfill" id="meter-master"></div><span class="peakled" id="clip-master"></span></div></div><div class="master">MASTER <input id="master" type="range" min="0" max="1" value=".9" step=".01" aria-label="Volume master"></div></section>
