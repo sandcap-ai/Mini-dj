@@ -739,7 +739,7 @@ if(fastScore>=Math.max(.035,bestScore*.32)&&
 // Refine the coarse 0.5 BPM search so a small rounding error does not cause drift.
 let refined=best,refinedScore=-Infinity;
 for(let bpm=Math.max(65,best-.6);bpm<=Math.min(200,best+.6);bpm+=.05){const score=scoreAt(bpm);if(score>refinedScore){refinedScore=score;refined=bpm}}
-return Math.round(refined*10)/10;
+return refined;
 }
 function detectBeatOffset(buffer,bpm){
 if(!Number.isFinite(bpm)||bpm<=0)return null;
@@ -788,7 +788,7 @@ for(let i=0;i<bins;i++){
  for(let j=-4;j<=4;j++)score+=hist[(i+j+bins)%bins]*(5-Math.abs(j));
  if(score>bestScore){bestScore=score;best=i}
 }
-return ((best+.5)/bins)*period;
+let sx=0,sy=0;const center=(best+.5)/bins*period;for(const a of attacks){const delta=((a.t-center+period/2)%period+period)%period-period/2;if(Math.abs(delta)<period*.065){const angle=2*Math.PI*a.t/period;sx+=a.w*Math.cos(angle);sy+=a.w*Math.sin(angle)}}return sx||sy?((Math.atan2(sy,sx)/(2*Math.PI)+1)%1)*period:center;
 }
 
 /* The media element's real rate, rather than a display-only value, drives the BPM. */
@@ -841,28 +841,33 @@ let pos=d.audio.currentTime+advance;
 if(pos<0)pos+=slavePeriod;
 if(pos>duration)pos-=slavePeriod;
 pos=Math.max(0,Math.min(duration,pos));
-if(Math.abs(pos-d.audio.currentTime)>.012){d.audio.currentTime=pos;draw(id)}
+if(Math.abs(pos-d.audio.currentTime)>.008){d.audio.currentTime=pos;draw(id)}
 return true;
 }
 // Recheck after the browser has completed its media seek, especially on Android.
 function scheduleBeatAlign(id){
  const d=decks[id],o=decks[id==='a'?'b':'a'];
  if(!d||!o||d.audio.paused||o.audio.paused||d.beatOffset==null||o.beatOffset==null)return false;
- if(!alignBeats(id))return false;
+ const target=o.base*o.audio.playbackRate/d.base;
+ if(!Number.isFinite(target)||target<.7||target>1.3)return false;
+ applyDeckRate(id,target);
  const token=d.alignToken=(d.alignToken||0)+1;
- for(const delay of [170,440])setTimeout(()=>{
-  if(d.alignToken!==token||lastSyncedDeck!==id||d.audio.paused||o.audio.paused)return;
-  const error=beatPhaseErrorMs(id);if(error!==null&&error>22)alignBeats(id);
- },delay);
- setTimeout(()=>{
-  if(d.alignToken!==token||lastSyncedDeck!==id||d.audio.paused||o.audio.paused)return;
+ const valid=()=>d.alignToken===token&&lastSyncedDeck===id&&!d.audio.paused&&!o.audio.paused;
+ const started=performance.now();let stable=0;
+ function check(){
+  if(!valid())return;
+  if(performance.now()-started>4500){
+   const error=beatPhaseErrorMs(id);
+   syncMsg(id,'● ALIGN BEAT · '+(error==null?'FASE NON DISPONIBILE':'SCARTO '+Math.round(error)+' ms · '+(error<=25?'ALLINEATO':'ALLINEAMENTO NON CONFERMATO')));
+   return;
+  }
+  if(d.audio.seeking||o.audio.seeking||d.audio.readyState<3||o.audio.readyState<3){setTimeout(check,80);return}
   const error=beatPhaseErrorMs(id);
-  if(error===null)msg('● BEATGRID NON DISPONIBILE PER LA VERIFICA');
-  else if(error<=38)msg('● FASE BEATGRID CONFERMATA · DECK '+id.toUpperCase()+' · SCARTO '+Math.round(error)+' ms');
-  else msg('● ATTENZIONE · BEATGRID FUORI FASE DI '+Math.round(error)+' ms · RIPROVA ALIGN BEAT');
-  verifyActualRate(id);
- },720);
- return true;
+  if(error!==null&&error<=20){if(++stable>=3){syncMsg(id,'● BEATGRID ALLINEATA · SCARTO '+Math.round(error)+' ms');verifyActualRate(id);return}}
+  else {stable=0;alignBeats(id)}
+  setTimeout(check,180);
+ }
+ check();return true;
 }
 function refreshPerformance(id){const d=decks[id];for(let i=1;i<=4;i++){const b=$('hot-'+id+'-'+i);b.classList.toggle('saved',d.hotCues[i-1]!==null);b.title=d.hotCues[i-1]===null?'Salva Hot Cue '+i:'Vai a '+fmt(d.hotCues[i-1])+' · tieni premuto per sostituire'}for(const n of [1,2,4,8,16])$('loop-'+id+'-'+n).classList.toggle('active',!!d.loop&&d.loop.beats===n*4)}
 function initPerformance(id){const d=decks[id],a=d.audio;for(let i=1;i<=4;i++){const b=$('hot-'+id+'-'+i);let hold=null,longPressed=false;const save=()=>{if(!a.src)return;d.hotCues[i-1]=a.currentTime;refreshPerformance(id);msg('● HOT CUE '+i+' SALVATO SU DECK '+id.toUpperCase())};b.addEventListener('pointerdown',()=>{longPressed=false;hold=setTimeout(()=>{longPressed=true;save()},650)});for(const evt of ['pointerup','pointercancel','pointerleave'])b.addEventListener(evt,()=>{if(hold!==null)clearTimeout(hold);hold=null});b.addEventListener('contextmenu',e=>{e.preventDefault();longPressed=true;save()});b.addEventListener('click',()=>{if(longPressed){longPressed=false;return}if(!a.src)return;if(d.hotCues[i-1]===null)save();else{a.currentTime=d.hotCues[i-1];msg('● HOT CUE '+i+' DECK '+id.toUpperCase())}})}
@@ -1079,7 +1084,7 @@ openLibraryDB().then(async db=>{
   
  }catch(err){msg('● IMPOSSIBILE RIPRISTINARE LE LIBRERIE')}
 }).catch(err=>{libraryNotice('Archivio locale non disponibile in questo browser: controlla permessi e modalità privata.',true);msg('● ARCHIVIO LOCALE NON DISPONIBILE')});
-function makeDeck(id){const audio=new Audio();audio.preload='metadata';audio.preservesPitch=false;audio.mozPreservesPitch=false;audio.webkitPreservesPitch=false;decks[id]={audio,base:0,rate:1,seekEpoch:0,rateCheckToken:0,alignToken:0,peaks:[],cue:0,taps:[],url:null,duration:0,beatOffset:null,hotCues:[null,null,null,null],loop:null,zoom:1};const d=decks[id];audio.addEventListener('seeking',()=>{d.seekEpoch++});audio.addEventListener('ratechange',()=>{if(Number.isFinite(audio.playbackRate)&&audio.playbackRate>0)d.rate=audio.playbackRate});d.loadFile=async (f,savedBpm=null)=>{if(!f)return;audio.pause();lastSyncedDeck=null;$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');if(d.url)URL.revokeObjectURL(d.url);d.url=URL.createObjectURL(f);audio.src=d.url;audio.load();d.peaks=[];d.beatOffset=null;d.hotCues=[null,null,null,null];d.loop=null;refreshPerformance(id);d.duration=0;d.cue=0;d.base=Number.isFinite(savedBpm)&&savedBpm>0?savedBpm:0;d.rate=1;d.rateCheckToken++;d.alignToken++;audio.defaultPlaybackRate=1;audio.playbackRate=1;$('bpm-'+id).textContent=d.base?d.base.toFixed(1):'--.-';$('name-'+id).textContent=f.name;const token=d.loadToken=(d.loadToken||0)+1;msg(d.base?'● '+id.toUpperCase()+' · BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM IN CARICAMENTO':'● ANALISI '+id.toUpperCase()+' IN CORSO');draw(id);try{const buf=await f.arrayBuffer();const decodeContext=new (window.AudioContext||window.webkitAudioContext)();let decoded;try{decoded=await decodeContext.decodeAudioData(buf)}finally{decodeContext.close().catch(()=>{})}if(token!==d.loadToken)return;d.duration=decoded.duration;const data=decoded.getChannelData(0),n=4096,step=Math.max(1,Math.floor(data.length/n));d.peaks=Array.from({length:n},(_,i)=>{let m=0;for(let j=i*step;j<Math.min(data.length,(i+1)*step);j+=Math.max(1,Math.floor(step/100)))m=Math.max(m,Math.abs(data[j]));return m});draw(id);$('time-'+id).textContent='00:00 / '+fmt(d.duration);msg('● WAVEFORM PRONTA · ANALISI BPM');await new Promise(r=>setTimeout(r,100));if(token!==d.loadToken)return;const result=d.base||estimateBPM(decoded);if(token!==d.loadToken)return;if(result){d.base=result;d.beatOffset=detectBeatOffset(decoded,result);msg('● '+id.toUpperCase()+' · BPM STIMATI '+result.toFixed(1))}else msg('● WAVEFORM PRONTA · BPM NON RILEVATI: USA TAP')}catch(err){console.warn('Analisi non disponibile',err);if(token===d.loadToken)msg(d.base?'● BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM NON DISPONIBILE':'● ANALISI BPM NON DISPONIBILE · RIPROVA CON UN ALTRO FILE AUDIO')}};audio.addEventListener('loadedmetadata',()=>{d.duration=audio.duration;draw(id)});audio.addEventListener('ended',()=>{$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')});$('play-'+id).onclick=async()=>{init();if(!audio.src){msg('● CARICA UN BRANO');return}if(audio.paused){try{await audio.play();msg('● PLAY · DECK '+id.toUpperCase());$('play-'+id).textContent='Ⅱ PAUSE';$('jog-'+id).classList.add('spin');if(lastSyncedDeck){const slave=decks[lastSyncedDeck],master=decks[lastSyncedDeck==='a'?'b':'a'];if(!slave.audio.paused&&!master.audio.paused&&slave.beatOffset!=null&&master.beatOffset!=null){if(scheduleBeatAlign(lastSyncedDeck))syncMsg(lastSyncedDeck,'● SYNC ATTIVO · VERIFICA ALLINEAMENTO IN CORSO')}}}catch(e){msg('● AUDIO NON DISPONIBILE')}}else{audio.pause();msg('● PAUSA · DECK '+id.toUpperCase());$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')}};$('cue-'+id).onclick=()=>{if(!audio.src)return;if(!audio.paused){audio.pause();$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');audio.currentTime=d.cue}else{d.cue=audio.currentTime;msg('● CUE '+id.toUpperCase()+' SALVATO')}};$('sync-'+id).onclick=()=>{
+function makeDeck(id){const audio=new Audio();audio.preload='metadata';audio.preservesPitch=false;audio.mozPreservesPitch=false;audio.webkitPreservesPitch=false;decks[id]={audio,base:0,rate:1,seekEpoch:0,rateCheckToken:0,alignToken:0,peaks:[],cue:0,taps:[],url:null,duration:0,beatOffset:null,hotCues:[null,null,null,null],loop:null,zoom:1};const d=decks[id];audio.addEventListener('seeking',()=>{d.seekEpoch++});audio.addEventListener('ratechange',()=>{if(Number.isFinite(audio.playbackRate)&&audio.playbackRate>0)d.rate=audio.playbackRate});d.loadFile=async (f,savedBpm=null)=>{if(!f)return;audio.pause();lastSyncedDeck=null;$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');if(d.url)URL.revokeObjectURL(d.url);d.url=URL.createObjectURL(f);audio.src=d.url;audio.load();d.peaks=[];d.beatOffset=null;d.hotCues=[null,null,null,null];d.loop=null;refreshPerformance(id);d.duration=0;d.cue=0;d.base=Number.isFinite(savedBpm)&&savedBpm>0?savedBpm:0;d.rate=1;d.rateCheckToken++;d.alignToken++;audio.defaultPlaybackRate=1;audio.playbackRate=1;$('bpm-'+id).textContent=d.base?d.base.toFixed(1):'--.-';$('name-'+id).textContent=f.name;const token=d.loadToken=(d.loadToken||0)+1;msg(d.base?'● '+id.toUpperCase()+' · BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM IN CARICAMENTO':'● ANALISI '+id.toUpperCase()+' IN CORSO');draw(id);try{const buf=await f.arrayBuffer();const decodeContext=new (window.AudioContext||window.webkitAudioContext)();let decoded;try{decoded=await decodeContext.decodeAudioData(buf)}finally{decodeContext.close().catch(()=>{})}if(token!==d.loadToken)return;d.duration=decoded.duration;const data=decoded.getChannelData(0),n=4096,step=Math.max(1,Math.floor(data.length/n));d.peaks=Array.from({length:n},(_,i)=>{let m=0;for(let j=i*step;j<Math.min(data.length,(i+1)*step);j+=Math.max(1,Math.floor(step/100)))m=Math.max(m,Math.abs(data[j]));return m});draw(id);$('time-'+id).textContent='00:00 / '+fmt(d.duration);msg('● WAVEFORM PRONTA · ANALISI BPM');await new Promise(r=>setTimeout(r,100));if(token!==d.loadToken)return;const result=estimateBPM(decoded)||d.base;if(token!==d.loadToken)return;if(result){d.base=result;d.beatOffset=detectBeatOffset(decoded,result);msg('● '+id.toUpperCase()+' · BPM STIMATI '+result.toFixed(1))}else msg('● WAVEFORM PRONTA · BPM NON RILEVATI: USA TAP')}catch(err){console.warn('Analisi non disponibile',err);if(token===d.loadToken)msg(d.base?'● BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM NON DISPONIBILE':'● ANALISI BPM NON DISPONIBILE · RIPROVA CON UN ALTRO FILE AUDIO')}};audio.addEventListener('loadedmetadata',()=>{d.duration=audio.duration;draw(id)});audio.addEventListener('ended',()=>{$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')});$('play-'+id).onclick=async()=>{init();if(!audio.src){msg('● CARICA UN BRANO');return}if(audio.paused){try{await audio.play();msg('● PLAY · DECK '+id.toUpperCase());$('play-'+id).textContent='Ⅱ PAUSE';$('jog-'+id).classList.add('spin');if(lastSyncedDeck){const slave=decks[lastSyncedDeck],master=decks[lastSyncedDeck==='a'?'b':'a'];if(!slave.audio.paused&&!master.audio.paused&&slave.beatOffset!=null&&master.beatOffset!=null){if(scheduleBeatAlign(lastSyncedDeck))syncMsg(lastSyncedDeck,'● SYNC ATTIVO · VERIFICA ALLINEAMENTO IN CORSO')}}}catch(e){msg('● AUDIO NON DISPONIBILE')}}else{audio.pause();msg('● PAUSA · DECK '+id.toUpperCase());$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')}};$('cue-'+id).onclick=()=>{if(!audio.src)return;if(!audio.paused){audio.pause();$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');audio.currentTime=d.cue}else{d.cue=audio.currentTime;msg('● CUE '+id.toUpperCase()+' SALVATO')}};$('sync-'+id).onclick=()=>{
  const button=$('sync-'+id),other=decks[id==='a'?'b':'a'];
  button.textContent='SYNC…';syncMsg(id,'● SYNC '+id.toUpperCase()+' · COMANDO RICEVUTO');
  try{
@@ -1196,7 +1201,7 @@ function tick(){for(const id of ['a','b']){let d=decks[id];
   wave.style.setProperty('--wave-pulse-duration',pulseTime+'s');
   jog.style.setProperty('--wave-pulse-duration',pulseTime+'s');
  }
- if(d.loop&&d.audio.currentTime>=d.loop.end-.018&& !d.audio.paused){d.audio.currentTime=d.loop.start+Math.max(0,d.audio.currentTime-d.loop.end)}$('time-'+id).textContent=fmt(d.audio.currentTime)+' / '+fmt(d.duration||d.audio.duration);$('bpm-'+id).textContent=d.base?(d.base*d.rate).toFixed(1):'--.-';draw(id)}drawMixWaves();drawMeter(masterAnalyser,'master');requestAnimationFrame(tick)}for(const id of ['a','b']){makeDeck(id);makeKnobs(id);initPerformance(id);$('jog-play-'+id).addEventListener('click',()=>{$('play-'+id).click()})}$('align-beat').onclick=()=>{if(!lastSyncedDeck){msg('● PREMI PRIMA SYNC SUL DECK DA ALLINEARE');return}if(!scheduleBeatAlign(lastSyncedDeck))msg('● AVVIA ENTRAMBI I BRANI E VERIFICA CHE IL BEATGRID SIA DISPONIBILE');else msg('● ALIGN BEAT · CORREZIONE RICHIESTA, VERIFICA IN CORSO')};for(const id of ['a','b'])$('vol-'+id).oninput=updateLevels;$('crossfader').oninput=updateLevels;$('master').oninput=updateLevels;requestAnimationFrame(tick);
+ if(d.loop&&d.audio.currentTime>=d.loop.end-.018&& !d.audio.paused){d.audio.currentTime=d.loop.start+Math.max(0,d.audio.currentTime-d.loop.end)}$('time-'+id).textContent=fmt(d.audio.currentTime)+' / '+fmt(d.duration||d.audio.duration);$('bpm-'+id).textContent=d.base?(d.base*d.rate).toFixed(1):'--.-';draw(id)}drawMixWaves();drawMeter(masterAnalyser,'master');requestAnimationFrame(tick)}for(const id of ['a','b']){makeDeck(id);makeKnobs(id);initPerformance(id);$('jog-play-'+id).addEventListener('click',()=>{$('play-'+id).click()})}$('align-beat').onclick=()=>{if(!lastSyncedDeck){lastSyncedDeck='b'}if(!scheduleBeatAlign(lastSyncedDeck))msg('● AVVIA ENTRAMBI I BRANI E VERIFICA CHE IL BEATGRID SIA DISPONIBILE');else msg('● ALIGN BEAT · CORREZIONE RICHIESTA, VERIFICA IN CORSO')};for(const id of ['a','b'])$('vol-'+id).oninput=updateLevels;$('crossfader').oninput=updateLevels;$('master').oninput=updateLevels;requestAnimationFrame(tick);
 
 /* Fullscreen API, gesture initiated; handles ESC and Android/browser restrictions. */
 (function(){
