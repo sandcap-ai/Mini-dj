@@ -894,7 +894,7 @@ body{background:radial-gradient(ellipse at 25% 0%,color-mix(in srgb,var(--theme-
   .mixer .master-stereo-vu{gap:3px}
 }
 
-/* Deck TEMPO faders: mixer hardware style, with deck-specific accent.
+/* Deck TEMPO faders: mixer hardware style, with silver hardware caps matching the mixer.
    Rotating a horizontal range keeps the cap centered on Android Chrome. */
 .layout>.deck .tempo-fader-shell{
   --tempo-fader-length:clamp(78px,16dvh,132px);
@@ -905,15 +905,15 @@ body{background:radial-gradient(ellipse at 25% 0%,color-mix(in srgb,var(--theme-
 .layout>.deck .tempo-fader-shell::before{
   content:"";position:absolute;z-index:0;
   top:8px;bottom:8px;left:50%;transform:translateX(-50%);
-  width:10px;border:1px solid color-mix(in srgb,var(--deck-accent) 45%,#526577);
+  width:10px;border:1px solid #526577;
   border-radius:3px;
   background:linear-gradient(90deg,#01050a,#243340 52%,#050a12);
-  box-shadow:inset 0 2px 6px #000,0 0 4px color-mix(in srgb,var(--deck-accent) 22%,transparent);
+  box-shadow:inset 0 2px 6px #000;
 }
 .layout>.deck .tempo-fader-shell::after{
   content:"";position:absolute;inset:11px 0;z-index:1;pointer-events:none;
   background:repeating-linear-gradient(to bottom,
-    transparent 0 11px,color-mix(in srgb,var(--deck-accent) 50%,#7c8f9d) 11px 12px,
+    transparent 0 11px,#8294a755 11px 12px,
     transparent 12px 20px);
   mask-image:linear-gradient(90deg,#000 0 5px,transparent 5px calc(100% - 5px),#000 calc(100% - 5px));
 }
@@ -933,27 +933,18 @@ body{background:radial-gradient(ellipse at 25% 0%,color-mix(in srgb,var(--theme-
 .layout>.deck .tempo-fader-shell input[type="range"]::-webkit-slider-thumb{
   -webkit-appearance:none;appearance:none;
   width:26px;height:38px;margin-top:-14px;
-  border:1px solid color-mix(in srgb,var(--deck-accent) 60%,#09121b);border-radius:5px;
+  border:1px solid #09121b;border-radius:5px;
   background:
-    linear-gradient(90deg,transparent 0 45%,#102027 45% 55%,transparent 55%),
-    linear-gradient(90deg,
-      color-mix(in srgb,var(--deck-accent) 55%,#20343e),
-      color-mix(in srgb,var(--deck-accent) 55%,#f2f7f9) 20%,
-      var(--deck-accent) 40%,#25353c 51%,
-      var(--deck-accent) 65%,
-      color-mix(in srgb,var(--deck-accent) 55%,#ecf4f8) 84%,#32444e);
-  box-shadow:inset 0 1px #fff8,0 2px 7px #000c,0 0 0 1px var(--deck-accent);
+    linear-gradient(90deg,transparent 0 44%,#0d1721 44% 56%,transparent 56%),
+    linear-gradient(90deg,#5d7181,#dce6ed 19%,#91a3b1 40%,#475968 51%,#b9c8d3 76%,#677d8e);
+  box-shadow:inset 0 1px #fff9,0 2px 7px #000c,0 0 0 1px #728392;
 }
 .layout>.deck .tempo-fader-shell input[type="range"]::-moz-range-track{
   width:100%;height:10px;border:0;background:transparent;
 }
 .layout>.deck .tempo-fader-shell input[type="range"]::-moz-range-thumb{
-  width:26px;height:38px;border:1px solid var(--deck-accent);border-radius:5px;
-  background:linear-gradient(90deg,
-    color-mix(in srgb,var(--deck-accent) 50%,#243641),
-    color-mix(in srgb,var(--deck-accent) 55%,#ebf2f7) 22%,
-    var(--deck-accent) 46%,#25353c 53%,
-    var(--deck-accent) 76%,#32444e);
+  width:26px;height:38px;border:1px solid #09121b;border-radius:5px;
+  background:linear-gradient(90deg,#5d7181,#dce6ed 20%,#475968 50%,#c0ced8 80%,#677d8e);
   box-shadow:0 2px 7px #000c;
 }
 .layout>.deck .tempo-control output{color:var(--deck-accent)}
