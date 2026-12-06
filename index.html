@@ -903,15 +903,16 @@ function scheduleBeatAlign(id){
  function check(){
   if(!valid())return;
   const now=performance.now();
-  if(now-started>5500){
+  if(now-started>8000){
    const error=beatPhaseErrorMs(id);
-   syncMsg(id,'● ALIGN BEAT · '+(error==null?'FASE NON DISPONIBILE':'SCARTO '+Math.round(error)+' ms · '+(error<=25?'ALLINEATO':'ALLINEAMENTO NON CONFERMATO')));
+   const notReady=d.audio.readyState<2||o.audio.readyState<2;
+   syncMsg(id,'● ALIGN BEAT · '+(notReady?'AUDIO NON PRONTO · AVVIA ENTRAMBI I DECK':error==null?'FASE NON DISPONIBILE':'SCARTO '+Math.round(error)+' ms · '+(error<=25?'ALLINEATO ALLA GRIGLIA':'ALLINEAMENTO NON CONFERMATO · PROVA AGGANCIA GRID')));
    return;
   }
-  if(d.audio.seeking||o.audio.seeking||d.audio.readyState<3||o.audio.readyState<3||now-lastSeek<280){setTimeout(check,90);return}
+  if(d.audio.seeking||o.audio.seeking||d.audio.readyState<2||o.audio.readyState<2||now-lastSeek<280){setTimeout(check,90);return}
   const error=beatPhaseErrorMs(id);
   if(error!==null&&error<=25){
-   if(++stable>=4){syncMsg(id,'● BEATGRID ALLINEATA · SYNC CONTINUO ATTIVO · SCARTO '+Math.round(error)+' ms');verifyActualRate(id);return}
+   if(++stable>=4){const confident=!!(d.kickGridAnalysis?.reliable&&o.kickGridAnalysis?.reliable);syncMsg(id,'● '+(confident?'BEATGRID ALLINEATA':'GRIGLIE STIMATE ALLINEATE · VERIFICA A ORECCHIO')+' · SYNC CONTINUO ATTIVO · SCARTO '+Math.round(error)+' ms');verifyActualRate(id);return}
   }else{
    stable=0;
    if(attempts<8&&alignBeats(id)){attempts++;lastSeek=performance.now()}
@@ -945,7 +946,7 @@ function maintainSyncHold(){
   syncHold.lastSample=0;syncHold.integral=0;
   syncHold.settleUntil=now+700;return;
  }
- if(a.seeking||m.seeking||a.readyState<3||m.readyState<3){
+ if(a.seeking||m.seeking||a.readyState<2||m.readyState<2){
   syncHold.lastSample=0;syncHold.integral=0;
   syncHold.settleUntil=now+700;return;
  }
@@ -1615,7 +1616,7 @@ for(const id of ['a','b']){
   };
  }
 }
-$('align-beat').onclick=()=>{if(!lastSyncedDeck){lastSyncedDeck='b'}if(!scheduleBeatAlign(lastSyncedDeck))msg('● BEATGRID NON DISPONIBILE · CONTROLLA I BRANI');else msg('● ALIGN BEAT · ALLINEAMENTO IN CORSO · SYNC CONTINUO ATTIVO')};for(const id of ['a','b'])$('vol-'+id).oninput=updateLevels;$('crossfader').oninput=updateLevels;$('master').oninput=updateLevels;requestAnimationFrame(tick);
+$('align-beat').onclick=()=>{if(!lastSyncedDeck)lastSyncedDeck='b';const d=decks[lastSyncedDeck],o=decks[lastSyncedDeck==='a'?'b':'a'];if(!scheduleBeatAlign(lastSyncedDeck))msg('● ALIGN BEAT NON DISPONIBILE · CONTROLLA BPM, VELOCITÀ E BEATGRID');else if(d.audio.paused||o.audio.paused)msg('● ALIGN BEAT · POSIZIONE PREALLINEATA · AVVIA ENTRAMBI I DECK PER VERIFICARE LA FASE');else msg('● ALIGN BEAT · ALLINEAMENTO IN CORSO · VERIFICA DELLA FASE')};for(const id of ['a','b'])$('vol-'+id).oninput=updateLevels;$('crossfader').oninput=updateLevels;$('master').oninput=updateLevels;requestAnimationFrame(tick);
 
 /* Fullscreen API, gesture initiated; handles ESC and Android/browser restrictions. */
 (function(){
