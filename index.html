@@ -1532,7 +1532,7 @@ function analyzeKickGrid(buffer,bpm){
  // Avoid reporting a successful snap for tracks lacking a stable kick pulse.
  const reliable=contrast>=1.5&&bestScore>=avg*.85;
  if(Math.min(bestOffset,period-bestOffset)<.008)bestOffset=0;
- return {offset:bestOffset,score:bestScore,contrast,reliable,transients};
+ return {offset:bestOffset,score:bestScore,contrast,reliable,transients,bassEnv:bass,hopSeconds:hop/sr,maxBass:globalMax};
 }
 // Choosing a specific kick fixes the ambiguity of one global automatic phase.
 let gridSnapDeck=null;
@@ -1546,15 +1546,30 @@ function refreshGridPickButtons(){
  }
 }
 function nearestBassAttack(d,at){
- const points=d.kickGridAnalysis?.transients;
- if(!points?.length)return null;
+ const analysis=d.kickGridAnalysis;
+ if(!analysis)return null;
+ const points=analysis.transients||[];
  let nearest=null,best=Infinity;
  for(const t of points){
-  if(t>at+.11)break;
+  if(t>at+.085)break;
   const dist=Math.abs(t-at);
   if(dist<best){best=dist;nearest=t}
  }
- return best<=Math.min(.11,60/d.base*.22)?nearest:null;
+ if(best<=.045)return nearest;
+ // Recheck original bass envelope when a valid kick missed transient threshold.
+ const env=analysis.bassEnv,hop=analysis.hopSeconds,max=analysis.maxBass||0;
+ if(!env||!hop)return best<=.09?nearest:null;
+ const from=Math.max(3,Math.floor((at-.09)/hop));
+ const to=Math.min(env.length-3,Math.ceil((at+.06)/hop));
+ let strongest=0,k=-1;
+ for(let i=from;i<to;i++){
+  const rise=Math.max(0,env[i+1]-env[i-2]);
+  if(rise>strongest&&env[i+1]>max*.02){strongest=rise;k=i}
+ }
+ if(k<0||strongest<Math.max(max*.002,.00002))return best<=.09?nearest:null;
+ const threshold=Math.max(max*.005,env[k]*.14);
+ while(k>0&&env[k-1]>threshold&&k*hop>at-.11)k--;
+ return k*hop;
 }
 for(const id of ['a','b']){
  $('grid-snap-'+id).setAttribute('aria-pressed','false');
