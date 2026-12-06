@@ -739,7 +739,7 @@ for(let bpm=65;bpm<=200;bpm+=.5){const value=scoreAt(bpm);if(value>bestScore){be
 if(!best||bestScore<.035)return null;
 // Resolve common half-time ambiguity without doubling every slower recording.
 // Only prefer the doubled pulse if its independent autocorrelation is substantial.
-if(best>=70&&best<=100){
+if(best>=65&&best<=100){
 // Check whether there are meaningful transient attacks between the slower beats.
 // A DnB break often emphasizes beats 2 and 4, which otherwise yield half-tempo.
 const fastBpm=best*2,fastScore=scoreAt(fastBpm);
