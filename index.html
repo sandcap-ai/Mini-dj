@@ -921,7 +921,7 @@ function syncMsg(id,s){msg(s);const el=$('sync-result-'+id);if(el){el.hidden=tru
 $('console-clear').onclick=()=>{$('operation-console-lines').replaceChildren();msg('● CONSOLE PULITA')};
 const operationConsole=$('operation-console');operationConsole.addEventListener('toggle',()=>document.body.classList.toggle('console-expanded',operationConsole.open));
 function init(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();masterNode=ac.createGain();masterNode.gain.value=Number($('master').value);masterAnalyser=ac.createAnalyser();masterAnalyser.fftSize=1024;masterNode.connect(masterAnalyser);masterAnalyser.connect(ac.destination);const masterSplit=ac.createChannelSplitter(2);masterNode.connect(masterSplit);masterStereoAnalysers=[ac.createAnalyser(),ac.createAnalyser()];masterStereoAnalysers.forEach((analyser,index)=>{analyser.fftSize=1024;masterSplit.connect(analyser,index,0)});for(const id of ['a','b'])wire(id)}if(ac.state==='suspended')ac.resume();return ac}
-function wire(id){let d=decks[id],source=ac.createMediaElementSource(d.audio),low=ac.createBiquadFilter(),mid=ac.createBiquadFilter(),high=ac.createBiquadFilter(),trim=ac.createGain(),vol=ac.createGain(),cross=ac.createGain();low.type='lowshelf';low.frequency.value=320;mid.type='peaking';mid.frequency.value=1200;mid.Q.value=0.8;high.type='highshelf';high.frequency.value=3200;trim.gain.value=1;vol.gain.value=.85;const analyser=ac.createAnalyser();analyser.fftSize=1024;source.connect(low).connect(mid).connect(high).connect(trim).connect(vol).connect(analyser).connect(cross).connect(masterNode);Object.assign(d,{low,mid,high,trim,vol,cross,analyser});setEq(id);updateLevels()}
+function wire(id){let d=decks[id],source=ac.createMediaElementSource(d.audio),low=ac.createBiquadFilter(),mid=ac.createBiquadFilter(),high=ac.createBiquadFilter(),trim=ac.createGain(),vol=ac.createGain(),cross=ac.createGain();low.type='lowshelf';low.frequency.value=300;mid.type='peaking';mid.frequency.value=1200;mid.Q.value=0.65;high.type='highshelf';high.frequency.value=3000;trim.gain.value=1;vol.gain.value=.85;const analyser=ac.createAnalyser();analyser.fftSize=1024;source.connect(low).connect(mid).connect(high).connect(trim).connect(vol).connect(analyser).connect(cross).connect(masterNode);Object.assign(d,{low,mid,high,trim,vol,cross,analyser});setEq(id);updateLevels()}
 function estimateBPM(buffer){
 const sr=buffer.sampleRate,channel=buffer.getChannelData(0),step=Math.max(1,Math.round(sr*.01));
 const start=Math.min(channel.length,Math.floor(sr*3)),end=Math.min(channel.length,start+Math.floor(sr*75));
@@ -1472,8 +1472,56 @@ async function loadTrack(id,file,savedBpm=null){
   msg('● ERRORE CARICAMENTO DECK '+id.toUpperCase()+': '+(err.message||String(err)));
  }
 }
-function makeKnobs(id){for(const [label,key] of [['HI','high'],['MID','mid'],['LOW','low']]){let wrap=document.createElement('div');wrap.className='knobwrap';let text=document.createElement('label');text.textContent=label;let knob=document.createElement('div');knob.className='knob';knob.setAttribute('role','slider');knob.setAttribute('tabindex','0');knob.setAttribute('aria-label',label+' '+id.toUpperCase());let val=0;function change(n){val=Math.max(-18,Math.min(12,n));knob.style.setProperty('--angle',(val/18*130)+'deg');knob.setAttribute('aria-valuenow',Math.round(val));knob.title=val.toFixed(1)+' dB';if(decks[id][key])decks[id][key].gain.value=Math.pow(10,val/20)}let start=null;knob.onpointerdown=e=>{start={y:e.clientY,v:val};knob.setPointerCapture(e.pointerId)};knob.onpointermove=e=>{if(start)change(start.v+(start.y-e.clientY)*.25)};knob.onpointerup=()=>start=null;knob.onpointercancel=()=>start=null;knob.ondblclick=()=>change(0);knob.onkeydown=e=>{if(['ArrowUp','ArrowRight'].includes(e.key)){change(val+1);e.preventDefault()}if(['ArrowDown','ArrowLeft'].includes(e.key)){change(val-1);e.preventDefault()}};wrap.append(text,knob);$('knobs-'+id).append(wrap);decks[id]['eq_'+key]=()=>val;}}
-function setEq(id){const d=decks[id];for(const k of ['low','mid','high'])d[k].gain.value=Math.pow(10,d['eq_'+k]()/20)}// Route crossfader and master through both Web Audio and the media element.
+// BiquadFilterNode.gain is expressed in dB; never feed it a linear amplitude.
+function setEqBandGain(id,key,value){
+ const filter=decks[id]?.[key];
+ if(!filter)return;
+ const gain=filter.gain;
+ if(ac&&gain.setTargetAtTime)gain.setTargetAtTime(value,ac.currentTime,.012);
+ else gain.value=value;
+}
+function makeKnobs(id){
+ for(const [label,key] of [['HI','high'],['MID','mid'],['LOW','low']]){
+  const wrap=document.createElement('div');wrap.className='knobwrap';
+  const text=document.createElement('label');text.textContent=label;
+  const knob=document.createElement('div');knob.className='knob';
+  knob.setAttribute('role','slider');knob.setAttribute('tabindex','0');
+  knob.setAttribute('aria-label',label+' Deck '+id.toUpperCase());
+  knob.setAttribute('aria-valuemin','-48');knob.setAttribute('aria-valuemax','12');
+  let val=0;
+  const change=n=>{
+   val=Math.max(-48,Math.min(12,Number(n)));
+   const angle=val<0?val/48*130:val/12*130;
+   knob.style.setProperty('--angle',angle+'deg');
+   knob.setAttribute('aria-valuenow',String(Math.round(val)));
+   knob.setAttribute('aria-valuetext',(val>0?'+':'')+val.toFixed(1)+' dB');
+   knob.title=label+' '+(val>0?'+':'')+val.toFixed(1)+' dB';
+   setEqBandGain(id,key,val);
+  };
+  let start=null;
+  knob.onpointerdown=e=>{
+   if(!e.isPrimary)return;
+   e.preventDefault();
+   start={pointer:e.pointerId,y:e.clientY,v:val};
+   knob.setPointerCapture(e.pointerId);
+  };
+  knob.onpointermove=e=>{if(start&&e.pointerId===start.pointer)change(start.v+(start.y-e.clientY)*.36)};
+  knob.onpointerup=e=>{if(start&&e.pointerId===start.pointer)start=null};
+  knob.onpointercancel=()=>{start=null};
+  knob.ondblclick=()=>change(0);
+  knob.onkeydown=e=>{
+   if(['ArrowUp','ArrowRight'].includes(e.key)){change(val+1);e.preventDefault()}
+   else if(['ArrowDown','ArrowLeft'].includes(e.key)){change(val-1);e.preventDefault()}
+   else if(e.key==='Home'){change(-48);e.preventDefault()}
+   else if(e.key==='End'){change(12);e.preventDefault()}
+  };
+  wrap.append(text,knob);
+  $('knobs-'+id).append(wrap);
+  decks[id]['eq_'+key]=()=>val;
+  change(0);
+ }
+}
+function setEq(id){const d=decks[id];for(const k of ['low','mid','high'])setEqBandGain(id,k,d['eq_'+k]())}// Route crossfader and master through both Web Audio and the media element.
 // Splitting attenuation with square roots avoids double-reducing the audible
 // level on browsers that honour both controls; zero remains an absolute mute.
 function updateLevels(){
@@ -1783,6 +1831,28 @@ for(const id of ['a','b']){
   msg(gridSnapDeck?'● AGGANCIA GRID '+id.toUpperCase()+' · TOCCA UN KICK SULLA WAVEFORM '+id.toUpperCase():'● AGGANCIO ANNULLATO');
  };
 }
+
+// MASTER follows the height of the EQ knobs and channel fader on any screen.
+// Measuring only the channel contents avoids a grid resize feedback loop.
+function sizeMasterControls(){
+ const mixer=$('mixer-panel'),knobs=$('knobs-a');
+ const channelFader=mixer?.querySelector('.eqgrid>.channel .channelvol');
+ const strip=mixer?.querySelector('.master-strip');
+ if(!knobs||!channelFader||!strip||!knobs.offsetHeight||!channelFader.offsetHeight)return;
+ const margin=element=>{const c=getComputedStyle(element);return(parseFloat(c.marginTop)||0)+(parseFloat(c.marginBottom)||0)};
+ const length=Math.max(130,Math.round(knobs.offsetHeight+channelFader.offsetHeight+margin(knobs)+margin(channelFader)-29));
+ strip.style.setProperty('--master-length',length+'px');
+}
+(function setupMasterControlSizing(){
+ const knobs=$('knobs-a'),fader=$('mixer-panel').querySelector('.eqgrid>.channel .channelvol');
+ if(window.ResizeObserver){
+  const observer=new ResizeObserver(sizeMasterControls);
+  observer.observe(knobs);observer.observe(fader);
+ }
+ window.addEventListener('resize',sizeMasterControls);
+ requestAnimationFrame(sizeMasterControls);
+})();
+
 function drawMasterStereoMeters(){
  for(const [index,id] of ['l','r'].entries()){
   const analyser=masterStereoAnalysers[index];if(!analyser)continue;
