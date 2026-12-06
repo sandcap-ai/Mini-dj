@@ -795,9 +795,9 @@ body{background:radial-gradient(ellipse at 25% 0%,color-mix(in srgb,var(--theme-
   pointer-events:none;opacity:.88;
 }
 .mixer .knob::after,.mixer .eqgrid>.channel:nth-child(2) .knob::after{
-  content:"";position:absolute;width:3px;height:11px;top:3px;left:calc(50% - 1.5px);
+  content:"";position:absolute;width:3px;height:11px;top:calc(50% - 18px);left:calc(50% - 1.5px);
   border-radius:2px;background:#f5f7f8;box-shadow:0 0 2px #ffffff80;
-  transform-origin:center calc((clamp(37px,10.5vw,47px) / 2) - 3px);
+  transform-origin:center 18px;
   transform:rotate(var(--angle,0deg));
 }
 .mixer .knob:focus-visible{outline:2px solid #e9e9e9;outline-offset:9px}
