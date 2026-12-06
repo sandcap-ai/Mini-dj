@@ -35,7 +35,7 @@ public class OverlayService extends Service {
         return START_STICKY;
     }
     private void showPanel() {
-        final int width=dp(220), height=dp(222);
+        final int width=dp(220), height=dp(258);
         wm=(WindowManager)getSystemService(WINDOW_SERVICE);
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -60,7 +60,7 @@ public class OverlayService extends Service {
                 ImageDecoder.Source src=ImageDecoder.createSource(gif);
                 android.graphics.drawable.Drawable image=ImageDecoder.decodeDrawable(src);
                 ImageView photo=new ImageView(this);
-                photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 photo.setImageDrawable(image);
                 content.addView(photo,new FrameLayout.LayoutParams(-1,-1));
                 if(image instanceof AnimatedImageDrawable) {
