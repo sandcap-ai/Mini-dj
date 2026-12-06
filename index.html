@@ -762,49 +762,47 @@ return refined;
 }
 function detectBeatOffset(buffer,bpm){
  if(!Number.isFinite(bpm)||bpm<=0)return null;
- const samples=buffer.getChannelData(0),sr=buffer.sampleRate,step=Math.max(1,Math.round(sr*.005)),period=60/bpm;
- const length=Math.floor(Math.min(samples.length,sr*75)/step);
- if(length<100)return null;
- // Detect the leading edge of the bass drum rather than the loudest snare peak.
- const energy=new Float32Array(length);
- let low=0;const alpha=1-Math.exp(-2*Math.PI*180/sr);
- for(let i=0;i<length;i++){
-  let sum=0,count=0;
-  for(let j=i*step;j<Math.min(samples.length,(i+1)*step);j+=2){
-   low+=alpha*(samples[j]-low);sum+=low*low;count++;
-  }
-  energy[i]=Math.sqrt(sum/Math.max(1,count));
+ const data=buffer.getChannelData(0),sr=buffer.sampleRate,period=60/bpm;
+ // Detect bass-drum attack at 2 ms resolution, retaining the actual attack time.
+ const hop=Math.max(1,Math.round(sr*.002)),limit=Math.min(data.length,Math.floor(sr*45));
+ const energy=[],alpha=1-Math.exp(-2*Math.PI*170/sr);let low=0;
+ for(let i=0;i<limit;i+=hop){
+  let sum=0,n=0;
+  for(let j=i;j<Math.min(i+hop,limit);j++){low+=alpha*(data[j]-low);sum+=low*low;n++}
+  energy.push(Math.sqrt(sum/Math.max(1,n)));
  }
- const rise=new Float32Array(length);let mean=0;
- for(let i=1;i<length;i++){rise[i]=Math.max(0,energy[i]-energy[i-1]);mean+=rise[i]}
- mean/=length;
- if(mean<.000001)return null;
- const attacks=[];
- for(let i=2;i<length-2;i++){
-  if(rise[i]<mean*3||rise[i]<rise[i-1]||rise[i]<rise[i+1])continue;
-  const time=i*step/sr;
-  if(time<.025)continue;
-  attacks.push({time,weight:Math.min(30,rise[i]/mean)});
+ const attacks=[],minGap=Math.round(.11*sr/hop);
+ let previous=-minGap;
+ for(let i=2;i<energy.length-2;i++){
+  const baseline=Math.max(.0001,energy[Math.max(0,i-2)]);
+  if(energy[i]<.012||energy[i]<baseline*1.8||i-previous<minGap)continue;
+  // Locate the leading edge, not the energy maximum.
+  if(energy[i]<energy[i-1]*1.3)continue;
+  let k=i;
+  while(k>0&&energy[k-1]>.006&&i-k<12)k--;
+  attacks.push({t:k*hop/sr,w:Math.min(1,energy[i])});previous=i;
  }
  if(attacks.length<4)return null;
- // Weighted circular histogram; the first transient of each kick anchors the grid.
- const bins=256,hist=new Float64Array(bins);
- for(const a of attacks){const phase=((a.time%period)+period)%period/period;hist[Math.floor(phase*bins)%bins]+=a.weight}
- let best=0,bestScore=-1;
+ const bins=512,hist=new Float64Array(bins);
+ for(const a of attacks){const phase=((a.t%period)+period)%period;hist[Math.floor(phase/period*bins)%bins]+=a.w}
+ let best=0,score=-1;
  for(let i=0;i<bins;i++){
-  let score=0;
-  for(let j=-3;j<=3;j++)score+=hist[(i+j+bins)%bins]*(4-Math.abs(j));
-  if(score>bestScore){bestScore=score;best=i}
+  let v=0;for(let j=-5;j<=5;j++)v+=hist[(i+j+bins)%bins]*(6-Math.abs(j));
+  if(v>score){score=v;best=i}
  }
- const center=(best+.5)/bins*period;
+ const center=(best+.5)*period/bins;
  let sx=0,sy=0;
  for(const a of attacks){
-  const delta=((a.time-center+period*1.5)%period)-period/2;
-  if(Math.abs(delta)>period*.075)continue;
-  const angle=2*Math.PI*a.time/period;
-  sx+=a.weight*Math.cos(angle);sy+=a.weight*Math.sin(angle);
+  const diff=((a.t-center+period*1.5)%period)-period/2;
+  if(Math.abs(diff)>period*.055)continue;
+  const angle=2*Math.PI*a.t/period;sx+=a.w*Math.cos(angle);sy+=a.w*Math.sin(angle);
  }
- return sx||sy?((Math.atan2(sy,sx)/(2*Math.PI)+1)%1)*period:center;
+ let offset=sx||sy?((Math.atan2(sy,sx)/(2*Math.PI)+1)%1)*period:center;
+ // For a drum loop starting immediately with a kick, preserve its exact zero anchor.
+ if(energy[0]>.012||energy.slice(0,Math.ceil(.018*sr/hop)).some(v=>v>.025)){
+  if(Math.min(offset,period-offset)<.065)offset=0;
+ }
+ return offset;
 }
 
 /* The media element's real rate, rather than a display-only value, drives the BPM. */
@@ -1114,7 +1112,7 @@ openLibraryDB().then(async db=>{
   
  }catch(err){msg('● IMPOSSIBILE RIPRISTINARE LE LIBRERIE')}
 }).catch(err=>{libraryNotice('Archivio locale non disponibile in questo browser: controlla permessi e modalità privata.',true);msg('● ARCHIVIO LOCALE NON DISPONIBILE')});
-function makeDeck(id){const audio=new Audio();audio.preload='metadata';audio.preservesPitch=false;audio.mozPreservesPitch=false;audio.webkitPreservesPitch=false;decks[id]={audio,base:0,rate:1,seekEpoch:0,rateCheckToken:0,alignToken:0,peaks:[],cue:0,taps:[],url:null,duration:0,beatOffset:null,hotCues:[null,null,null,null],loop:null,zoom:1};const d=decks[id];audio.addEventListener('seeking',()=>{d.seekEpoch++});audio.addEventListener('ratechange',()=>{if(Number.isFinite(audio.playbackRate)&&audio.playbackRate>0)d.rate=audio.playbackRate});d.loadFile=async (f,savedBpm=null)=>{if(!f)return;audio.pause();lastSyncedDeck=null;$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');if(d.url)URL.revokeObjectURL(d.url);d.url=URL.createObjectURL(f);audio.src=d.url;audio.load();d.peaks=[];d.beatOffset=null;d.hotCues=[null,null,null,null];d.loop=null;d.loopPreview=null;d.loopView=null;refreshPerformance(id);d.duration=0;d.cue=0;d.base=Number.isFinite(savedBpm)&&savedBpm>0?savedBpm:0;d.rate=1;d.rateCheckToken++;d.alignToken++;audio.defaultPlaybackRate=1;audio.playbackRate=1;$('bpm-'+id).textContent=d.base?d.base.toFixed(1):'--.-';$('name-'+id).textContent=f.name;const token=d.loadToken=(d.loadToken||0)+1;msg(d.base?'● '+id.toUpperCase()+' · BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM IN CARICAMENTO':'● ANALISI '+id.toUpperCase()+' IN CORSO');draw(id);try{const buf=await f.arrayBuffer();const decodeContext=new (window.AudioContext||window.webkitAudioContext)();let decoded;try{decoded=await decodeContext.decodeAudioData(buf)}finally{decodeContext.close().catch(()=>{})}if(token!==d.loadToken)return;d.duration=decoded.duration;const data=decoded.getChannelData(0),n=4096,step=Math.max(1,Math.floor(data.length/n));d.peaks=Array.from({length:n},(_,i)=>{let m=0;for(let j=i*step;j<Math.min(data.length,(i+1)*step);j+=Math.max(1,Math.floor(step/100)))m=Math.max(m,Math.abs(data[j]));return m});draw(id);$('time-'+id).textContent='00:00 / '+fmt(d.duration);msg('● WAVEFORM PRONTA · ANALISI BPM');await new Promise(r=>setTimeout(r,100));if(token!==d.loadToken)return;const result=(Number.isFinite(savedBpm)&&savedBpm>0?savedBpm:estimateBPM(decoded))||d.base;if(token!==d.loadToken)return;if(result){d.base=result;d.beatOffset=detectBeatOffset(decoded,result);msg('● '+id.toUpperCase()+' · BPM STIMATI '+result.toFixed(1))}else msg('● WAVEFORM PRONTA · BPM NON RILEVATI: USA TAP')}catch(err){console.warn('Analisi non disponibile',err);if(token===d.loadToken)msg(d.base?'● BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM NON DISPONIBILE':'● ANALISI BPM NON DISPONIBILE · RIPROVA CON UN ALTRO FILE AUDIO')}};audio.addEventListener('loadedmetadata',()=>{d.duration=audio.duration;draw(id)});audio.addEventListener('ended',()=>{$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')});$('play-'+id).onclick=async()=>{init();if(!audio.src){msg('● CARICA UN BRANO');return}if(audio.paused){try{await audio.play();msg('● PLAY · DECK '+id.toUpperCase());$('play-'+id).textContent='Ⅱ PAUSE';$('jog-'+id).classList.add('spin');if(lastSyncedDeck){const slave=decks[lastSyncedDeck],master=decks[lastSyncedDeck==='a'?'b':'a'];if(!slave.audio.paused&&!master.audio.paused&&slave.beatOffset!=null&&master.beatOffset!=null){if(scheduleBeatAlign(lastSyncedDeck))syncMsg(lastSyncedDeck,'● SYNC ATTIVO · VERIFICA ALLINEAMENTO IN CORSO')}}}catch(e){msg('● AUDIO NON DISPONIBILE')}}else{audio.pause();msg('● PAUSA · DECK '+id.toUpperCase());$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')}};$('cue-'+id).onclick=()=>{if(!audio.src)return;if(!audio.paused){audio.pause();$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');audio.currentTime=d.cue}else{d.cue=audio.currentTime;msg('● CUE '+id.toUpperCase()+' SALVATO')}};$('sync-'+id).onclick=()=>{
+function makeDeck(id){const audio=new Audio();audio.preload='metadata';audio.preservesPitch=false;audio.mozPreservesPitch=false;audio.webkitPreservesPitch=false;decks[id]={audio,base:0,rate:1,seekEpoch:0,rateCheckToken:0,alignToken:0,peaks:[],cue:0,taps:[],url:null,duration:0,beatOffset:null,hotCues:[null,null,null,null],loop:null,zoom:1};const d=decks[id];audio.addEventListener('seeking',()=>{d.seekEpoch++});audio.addEventListener('ratechange',()=>{if(Number.isFinite(audio.playbackRate)&&audio.playbackRate>0)d.rate=audio.playbackRate});d.loadFile=async (f,savedBpm=null)=>{if(!f)return;audio.pause();lastSyncedDeck=null;$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');if(d.url)URL.revokeObjectURL(d.url);d.url=URL.createObjectURL(f);audio.src=d.url;audio.load();d.peaks=[];d.beatOffset=null;d.hotCues=[null,null,null,null];d.loop=null;d.loopPreview=null;d.loopView=null;refreshPerformance(id);d.duration=0;d.cue=0;d.base=Number.isFinite(savedBpm)&&savedBpm>0?savedBpm:0;d.rate=1;d.rateCheckToken++;d.alignToken++;audio.defaultPlaybackRate=1;audio.playbackRate=1;$('bpm-'+id).textContent=d.base?d.base.toFixed(1):'--.-';$('name-'+id).textContent=f.name;const token=d.loadToken=(d.loadToken||0)+1;msg(d.base?'● '+id.toUpperCase()+' · BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM IN CARICAMENTO':'● ANALISI '+id.toUpperCase()+' IN CORSO');draw(id);try{const buf=await f.arrayBuffer();const decodeContext=new (window.AudioContext||window.webkitAudioContext)();let decoded;try{decoded=await decodeContext.decodeAudioData(buf)}finally{decodeContext.close().catch(()=>{})}if(token!==d.loadToken)return;d.duration=decoded.duration;const data=decoded.getChannelData(0),n=Math.min(32768,Math.max(4096,Math.ceil(decoded.duration*220))),step=data.length/n;d.peaks=Array.from({length:n},(_,i)=>{let m=0,from=Math.floor(i*step),to=Math.min(data.length,Math.floor((i+1)*step));for(let j=from;j<to;j+=Math.max(1,Math.floor((to-from)/80)))m=Math.max(m,Math.abs(data[j]));return m});draw(id);$('time-'+id).textContent='00:00 / '+fmt(d.duration);msg('● WAVEFORM PRONTA · ANALISI BPM');await new Promise(r=>setTimeout(r,100));if(token!==d.loadToken)return;const result=(Number.isFinite(savedBpm)&&savedBpm>0?savedBpm:estimateBPM(decoded))||d.base;if(token!==d.loadToken)return;if(result){d.base=result;d.beatOffset=detectBeatOffset(decoded,result);msg('● '+id.toUpperCase()+' · BPM STIMATI '+result.toFixed(1))}else msg('● WAVEFORM PRONTA · BPM NON RILEVATI: USA TAP')}catch(err){console.warn('Analisi non disponibile',err);if(token===d.loadToken)msg(d.base?'● BPM SALVATI '+d.base.toFixed(1)+' · WAVEFORM NON DISPONIBILE':'● ANALISI BPM NON DISPONIBILE · RIPROVA CON UN ALTRO FILE AUDIO')}};audio.addEventListener('loadedmetadata',()=>{d.duration=audio.duration;draw(id)});audio.addEventListener('ended',()=>{$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')});$('play-'+id).onclick=async()=>{init();if(!audio.src){msg('● CARICA UN BRANO');return}if(audio.paused){try{await audio.play();msg('● PLAY · DECK '+id.toUpperCase());$('play-'+id).textContent='Ⅱ PAUSE';$('jog-'+id).classList.add('spin');if(lastSyncedDeck){const slave=decks[lastSyncedDeck],master=decks[lastSyncedDeck==='a'?'b':'a'];if(!slave.audio.paused&&!master.audio.paused&&slave.beatOffset!=null&&master.beatOffset!=null){if(scheduleBeatAlign(lastSyncedDeck))syncMsg(lastSyncedDeck,'● SYNC ATTIVO · VERIFICA ALLINEAMENTO IN CORSO')}}}catch(e){msg('● AUDIO NON DISPONIBILE')}}else{audio.pause();msg('● PAUSA · DECK '+id.toUpperCase());$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin')}};$('cue-'+id).onclick=()=>{if(!audio.src)return;if(!audio.paused){audio.pause();$('play-'+id).textContent='▶ PLAY';$('jog-'+id).classList.remove('spin');audio.currentTime=d.cue}else{d.cue=audio.currentTime;msg('● CUE '+id.toUpperCase()+' SALVATO')}};$('sync-'+id).onclick=()=>{
  const button=$('sync-'+id),other=decks[id==='a'?'b':'a'];
  button.textContent='SYNC…';syncMsg(id,'● SYNC '+id.toUpperCase()+' · COMANDO RICEVUTO');
  try{
