@@ -1,14 +1,14 @@
-# La Zia 0.3 — avatar Android con movimenti per scena
+# La Zia 0.4 — animazione meno meccanica
 
-Installare l'APK sopra la versione precedente. Importare **Zia_movimenti_v3.gif** scaricata separatamente: 16 pose, 311 x 307, 150 ms per fotogramma.
+Versione 0.4: cache in memoria dei 16 fotogrammi GIF, dissolvenze da 165 ms
+tra le espressioni, durate variabili per labiale e piccoli gesti, sequenze
+non uniformi per Ascolta / Parla / Scrive e nuovi tempi nella modalità Auto.
 
-Nella finestrella:
-- **Auto**: alternanza dimostrativa di ascolto, parlato e scrittura.
-- **Ascolta**: sguardi, blinks e silenzi.
-- **Parla**: apertura/chiusura della bocca con piccoli intervalli irregolari, ma non corrisponde a fonemi reali.
-- **Scrive**: mani alla tastiera e sguardo sullo schermo.
+L'app usa la stessa GIF `Zia_movimenti_v3.gif` della versione 0.3. Se l'hai già
+importata non devi ricaricarla: installa il nuovo APK sopra la versione precedente.
 
-Il movimento *non* segue in diretta la voce di ChatGPT né sa se l'assistente stia effettivamente lavorando.
-Senza GIF v3 si usa l'animazione precedente.
-Non richiede il microfono né l'accesso all'audio di altre app.
-APK di debug, Android 9+, compilazione automatica con GitHub Actions.
+La finestra fluttuante resta trascinabile sopra Mini DJ e conserva le modalità
+Auto, Ascolta, Parla, Scrive. In Auto sono movimenti dimostrativi, NON collegati
+a voce o attività reale di ChatGPT. Nessun microfono viene usato.
+
+APK di debug Android 9+; usare solo su dispositivo personale.
