@@ -1575,7 +1575,7 @@ function makeKnobs(id){
   };
   wrap.append(text,knob);
   $('knobs-'+id).append(wrap);
-  decks[id]['eq_'+key]=()=>val;
+  decks[id]['eq_'+key]=()=>val; decks[id]['midi_eq_'+key]=change;
   change(0);
  }
 }
@@ -2051,4 +2051,42 @@ themeTrigger.onclick=()=>{const next=themePicker.hidden;themePicker.hidden=!next
 document.getElementById('theme-close').onclick=closeThemePicker;
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!themePicker.hidden)closeThemePicker()});
 document.addEventListener('pointerdown',event=>{if(!themePicker.hidden&&!themePicker.contains(event.target)&&!themeTrigger.contains(event.target))closeThemePicker()});
+
+(function(){
+ const targets=[{"label":"PLAY A","id":"play-a"},{"label":"PLAY B","id":"play-b"},{"label":"CUE A","id":"cue-a"},{"label":"CUE B","id":"cue-b"},{"label":"SYNC A","id":"sync-a"},{"label":"SYNC B","id":"sync-b"},{"label":"TEMPO A","id":"tempo-a"},{"label":"TEMPO B","id":"tempo-b"},{"label":"VOL A","id":"vol-a"},{"label":"VOL B","id":"vol-b"},{"label":"EQ-HIGH A","id":"eq-high-a"},{"label":"EQ-HIGH B","id":"eq-high-b"},{"label":"EQ-MID A","id":"eq-mid-a"},{"label":"EQ-MID B","id":"eq-mid-b"},{"label":"EQ-LOW A","id":"eq-low-a"},{"label":"EQ-LOW B","id":"eq-low-b"},{"label":"HOT-1 A","id":"hot-a-1"},{"label":"HOT-1 B","id":"hot-b-1"},{"label":"HOT-2 A","id":"hot-a-2"},{"label":"HOT-2 B","id":"hot-b-2"},{"label":"HOT-3 A","id":"hot-a-3"},{"label":"HOT-3 B","id":"hot-b-3"},{"label":"HOT-4 A","id":"hot-a-4"},{"label":"HOT-4 B","id":"hot-b-4"},{"label":"LOOP-1 A","id":"loop-a-1"},{"label":"LOOP-1 B","id":"loop-b-1"},{"label":"LOOP-2 A","id":"loop-a-2"},{"label":"LOOP-2 B","id":"loop-b-2"},{"label":"LOOP-4 A","id":"loop-a-4"},{"label":"LOOP-4 B","id":"loop-b-4"},{"label":"LOOP-8 A","id":"loop-a-8"},{"label":"LOOP-8 B","id":"loop-b-8"},{"label":"LOOPOFF A","id":"loopoff-a"},{"label":"LOOPOFF B","id":"loopoff-b"},{"label":"CROSSFADER","id":"crossfader"},{"label":"MASTER","id":"master"}];
+ const panel=document.createElement('details');panel.style.cssText='margin:8px;padding:8px;border:1px solid #53616e;border-radius:8px';
+ panel.innerHTML='<summary>🎛 MIDI · Controller USB</summary><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button type="button" id="midi-connect">Connetti MIDI</button><select id="midi-port" aria-label="Dispositivo MIDI"></select><select id="midi-target" aria-label="Comando da associare"></select><button type="button" id="midi-learn">Impara</button><button type="button" id="midi-clear">Rimuovi associazione</button></div><p id="midi-status" role="status">Collega la console via USB e premi Connetti MIDI.</p><small id="midi-monitor"></small>';
+ const nav=document.querySelector('.quick-nav');nav.after(panel);
+ const port=$('midi-port'),target=$('midi-target'),status=$('midi-status'),monitor=$('midi-monitor');
+ targets.forEach(t=>target.add(new Option(t.label,t.id)));
+ let access=null,input=null,learning=false,map={};
+ const storage='mini-dj-midi-map-v1';
+ try{map=JSON.parse(localStorage.getItem(storage)||'{}')||{}}catch(e){}
+ const save=()=>{try{localStorage.setItem(storage,JSON.stringify(map))}catch(e){}};
+ const report=t=>{status.textContent=t;msg('● MIDI · '+t)};
+ const deviceKey=()=>input?(input.manufacturer||'')+' '+(input.name||''):'';
+ const bindingKey=(type,ch,n)=>deviceKey()+'|'+type+'|'+ch+'|'+n;
+ function apply(id,v,type){
+  if(id.startsWith('eq-')){const [,band,d]=id.split('-');decks[d]['midi_eq_'+band]?.(v<=64?(v-64)*48/64:(v-64)*12/63);return}
+  const el=$(id);if(!el)return;
+  if(el.type==='range'){const min=Number(el.min),max=Number(el.max);el.value=min+(max-min)*v/127;el.dispatchEvent(new Event('input',{bubbles:true}));return}
+  if(v>0&&type===144)el.click();
+  else if(type===176&&v>=64)el.click();
+ }
+ function receive(e){
+  const [s,n,v]=e.data;if(e.data.length<3)return;
+  const type=s&240,ch=s&15;if(type!==144&&type!==176)return;
+  monitor.textContent='CH '+(ch+1)+' · '+(type===176?'CC':'NOTE')+' '+n+' · '+v;
+  const key=bindingKey(type,ch,n);
+  if(learning){if(v===0&&type===144)return;const id=target.value;for(const k of Object.keys(map))if(k.startsWith(deviceKey()+'|')&&map[k]===id)delete map[k];map[key]=id;save();learning=false;report('Associato: '+target.selectedOptions[0].textContent);return}
+  if(map[key])apply(map[key],v,type);
+ }
+ function selectPort(){if(input)input.onmidimessage=null;input=access?.inputs.get(port.value)||null;if(input){input.onmidimessage=receive;report('Connesso: '+input.name)}else report('Nessun ingresso MIDI disponibile')}
+ function refresh(){const old=port.value;port.replaceChildren();for(const p of access.inputs.values())if(p.state==='connected')port.add(new Option(p.name||p.id,p.id));if([...port.options].some(o=>o.value===old))port.value=old;else{const p=[...port.options].find(o=>/party.mix|numark/i.test(o.text));if(p)port.value=p.value}selectPort()}
+ port.onchange=selectPort;
+ $('midi-connect').onclick=async()=>{if(!navigator.requestMIDIAccess){report('Web MIDI non disponibile: prova Chrome su Android');return}try{access=await navigator.requestMIDIAccess({sysex:false});access.onstatechange=refresh;refresh()}catch(e){report('Accesso MIDI negato o non disponibile: '+e.message)}};
+ $('midi-learn').onclick=()=>{if(!input){report('Connetti prima un dispositivo');return}learning=true;report('Muovi o premi il comando fisico per '+target.selectedOptions[0].textContent)};
+ $('midi-clear').onclick=()=>{learning=false;for(const k of Object.keys(map))if(k.startsWith(deviceKey()+'|')&&map[k]===target.value)delete map[k];save();report('Associazione rimossa')};
+})();
+
 </script></body></html>
