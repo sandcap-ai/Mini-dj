@@ -1459,7 +1459,7 @@ $('mix-waves').addEventListener('click',e=>{
 function analyzeKickGrid(buffer,bpm){
  if(!buffer||!Number.isFinite(bpm)||bpm<=0)return null;
  const data=buffer.getChannelData(0),sr=buffer.sampleRate,period=60/bpm;
- const hop=Math.max(1,Math.round(sr*.004)),samples=Math.min(data.length,Math.floor(sr*55));
+ const hop=Math.max(1,Math.round(sr*.004)),samples=Math.min(data.length,Math.floor(sr*180));
  if(samples<sr*8)return null;
  const count=Math.ceil(samples/hop),bass=new Float32Array(count);
  const alpha=1-Math.exp(-2*Math.PI*170/sr);let low=0,globalMax=0;
