@@ -2079,15 +2079,48 @@ document.addEventListener('pointerdown',event=>{if(!themePicker.hidden&&!themePi
   if(v>0&&type===144)el.click();
   else if(type===176&&v>=64)el.click();
  }
+
+ const preset={};
+ for(const [ch,d] of [[0,'a'],[1,'b']]){
+  for(const [n,k] of [[0,'play'],[1,'cue'],[2,'sync']])preset['144|'+ch+'|'+n]=k+'-'+d;
+  for(const [n,k] of [[9,'tempo'],[28,'vol']])preset['176|'+ch+'|'+n]=k+'-'+d;
+  for(const [n,k] of [[23,'high'],[24,'mid'],[25,'low']])preset['176|'+ch+'|'+n]='eq-'+k+'-'+d;
+  for(let i=0;i<4;i++){preset['144|'+(ch+4)+'|'+(20+i)]='hot-'+d+'-'+(i+1);preset['144|'+(ch+4)+'|'+(24+i)]='loop-'+d+'-'+[1,2,4,8][i]}
+ }
+ preset['176|15|8']='crossfader';preset['176|15|10']='master';
+ const profile=document.createElement('select');profile.setAttribute('aria-label','Profilo MIDI');profile.add(new Option('Automatico','auto'));profile.add(new Option('Numark Party Mix 3','numark'));profile.add(new Option('Solo MIDI Learn','manual'));$('midi-connect').after(profile);
+ const isNumark=()=>profile.value==='numark'||(profile.value==='auto'&&/party\s*mix/i.test(deviceKey()));
+ profile.onchange=()=>{if(input)report('Profilo: '+(isNumark()?'Numark Party Mix 3':'MIDI Learn'))};
+ let browseIndex=0;
+ function browse(delta,load){
+  const tracks=libraryTracks.filter(t=>t.name.toLocaleLowerCase().includes($('library-search').value.trim().toLocaleLowerCase()));
+  if(!tracks.length)return;
+  browseIndex=Math.max(0,Math.min(tracks.length-1,browseIndex+delta));
+  const track=tracks[browseIndex];
+  if(load){loadTrack(load,track.file,track.bpm);showSection('deck-'+load);return}
+  showSection('library-panel');
+  const rows=$('library-list-main').querySelectorAll('.library-row');
+  rows.forEach((row,i)=>row.style.outline=i===browseIndex?'2px solid currentColor':'');
+  rows[browseIndex]?.scrollIntoView({block:'nearest'});
+  monitor.textContent='BROWSE · '+track.name;
+ }
+ function relative(v){return v===64||v===0?0:v<64?v:v-128}
+ function special(type,ch,n,v){
+  if(type===176&&ch===15&&n===0){browse(Math.sign(relative(v)),null);return true}
+  if(type===144&&ch===15&&(n===2||n===3)){if(v)browse(0,n===2?'a':'b');return true}
+  if(type===176&&ch<2&&n===6){const d=decks[ch?'b':'a'],a=d.audio,delta=relative(v);if(a.src&&Number.isFinite(a.duration)&&delta){a.currentTime=Math.max(0,Math.min(a.duration-.01,a.currentTime+delta*.015));d.alignToken++}return true}
+  return false;
+ }
+
  function receive(e){
   const [s,n,v]=e.data;if(e.data.length<3)return;
   const type=s&240,ch=s&15;if(type!==144&&type!==176)return;
   monitor.textContent='CH '+(ch+1)+' · '+(type===176?'CC':'NOTE')+' '+n+' · '+v;
   const key=bindingKey(type,ch,n);
   if(learning){if(v===0&&type===144)return;const id=target.value;for(const k of Object.keys(map))if(k.startsWith(deviceKey()+'|')&&map[k]===id)delete map[k];map[key]=id;save();learning=false;report('Associato: '+target.selectedOptions[0].textContent);return}
-  if(map[key])apply(map[key],v,type);
+  if(map[key]){apply(map[key],v,type);return} if(isNumark()){const id=preset[type+'|'+ch+'|'+n];if(id){apply(id,id.startsWith('tempo-')?127-v:v,type);return}special(type,ch,n,v)}
  }
- function selectPort(){if(input)input.onmidimessage=null;input=access?.inputs.get(port.value)||null;if(input){input.onmidimessage=receive;report('Connesso: '+input.name)}else report('Nessun ingresso MIDI disponibile')}
+ function selectPort(){if(input)input.onmidimessage=null;input=access?.inputs.get(port.value)||null;if(input){input.onmidimessage=receive;report('Connesso: '+input.name+(isNumark()?' · Profilo Numark Party Mix 3 attivo':' · MIDI Learn'))}else report('Nessun ingresso MIDI disponibile')}
  function refresh(){const old=port.value;port.replaceChildren();for(const p of access.inputs.values())if(p.state==='connected')port.add(new Option(p.name||p.id,p.id));if([...port.options].some(o=>o.value===old))port.value=old;else{const p=[...port.options].find(o=>/party.mix|numark/i.test(o.text));if(p)port.value=p.value}selectPort()}
  port.onchange=selectPort;
  $('midi-connect').onclick=async()=>{if(!navigator.requestMIDIAccess){report('Web MIDI non disponibile: prova Chrome su Android');return}try{access=await navigator.requestMIDIAccess({sysex:false});access.onstatechange=refresh;refresh()}catch(e){report('Accesso MIDI negato o non disponibile: '+e.message)}};
