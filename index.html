@@ -708,6 +708,7 @@ body{background:radial-gradient(ellipse at 25% 0%,color-mix(in srgb,var(--theme-
 .snapgrid-line button{min-height:32px;min-width:0;background:#233b43;border:1px solid #536977;border-radius:6px;color:#e2f2f5;font-weight:700;font-size:11px}
 .snapgrid-line button:first-child{border-color:#477e70}
 .snapgrid-line button:last-child{border-color:#a0555a}
+.snapgrid-line button.active{outline:2px solid #fff;outline-offset:-2px;background:#355567}
 </style></head><body data-section-view="deck-a"><button id="fullscreen-toggle" type="button" aria-label="Attiva schermo intero" aria-pressed="false">⛶</button><button id="theme-trigger" type="button" title="Combinazioni colori" aria-label="Scegli i colori di Deck A e Deck B" aria-expanded="false" aria-controls="theme-picker"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18h1.2a2 2 0 0 0 1.5-3.3c-.9-1-.4-2.7 1.1-2.7h1.3A5.9 5.9 0 0 0 23 9.2 9 9 0 0 0 12 3z" transform="translate(-1 0) scale(.96)"/><circle cx="6.6" cy="10.4" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="6.9" r="1" fill="currentColor" stroke="none"/><circle cx="15.3" cy="7.2" r="1" fill="currentColor" stroke="none"/><circle cx="7.8" cy="15.2" r="1" fill="currentColor" stroke="none"/></svg></button>
 <aside id="theme-picker" role="dialog" aria-label="Combinazioni cromatiche dei due deck" hidden>
 <div class="theme-picker-head"><strong>COLORI DEI DECK</strong><button type="button" id="theme-close" aria-label="Chiudi combinazioni colori">×</button></div>
@@ -1427,29 +1428,31 @@ for(const id of ['a','b']){
   };
  }
  $('grid-cal-'+id).onclick=()=>{
-  gridPickDeck=gridPickDeck===id?null:id;
-  for(const k of ['a','b']){
-   $('grid-cal-'+k).classList.toggle('active',gridPickDeck===k);
-   $('grid-cal-'+k).setAttribute('aria-pressed',String(gridPickDeck===k));
-  }
-  if(gridPickDeck)msg('● CALIBRA '+id.toUpperCase()+' · TOCCA UN PICCO DEL KICK NELLA WAVEFORM '+id.toUpperCase());
+  if(!decks[id].audio.paused){msg('● CALIBRA '+id.toUpperCase()+' · METTI PRIMA IN PAUSA IL DECK');return}
+  gridPickDeck=gridPickDeck===id?null:id;gridSnapDeck=null;
+  refreshGridPickButtons();
+  if(gridPickDeck)msg('● CALIBRA '+id.toUpperCase()+' · TOCCA UN ATTACCO SULLA WAVEFORM');
  };
 }
 $('mix-waves').addEventListener('click',e=>{
- if(!gridPickDeck)return;
+ const id=gridSnapDeck||gridPickDeck;
+ if(!id)return;
  const c=$('mix-waves'),rect=c.getBoundingClientRect();
  if(!rect.width||!rect.height)return;
- const deckOnRow=e.clientY-rect.top<rect.height/2?'a':'b';
- if(deckOnRow!==gridPickDeck){msg('● TOCCA LA WAVEFORM '+gridPickDeck.toUpperCase()+' PER CALIBRARE');return}
- const id=gridPickDeck,d=decks[id],fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
- const rate=d.audio.playbackRate||1;
- const at=d.audio.currentTime+(fraction-.5)*8*rate;
- if(at<0||at>(d.duration||d.audio.duration)||!applyBeatGridOffset(id,at)){
-  msg('● CALIBRAZIONE NON DISPONIBILE · CARICA IL BRANO');return
- }
- gridPickDeck=null;
- for(const k of ['a','b']){$('grid-cal-'+k).classList.remove('active');$('grid-cal-'+k).setAttribute('aria-pressed','false')}
- msg('● GRIGLIA '+id.toUpperCase()+' CALIBRATA SULL’ATTACCO SELEZIONATO · PREMI ALIGN BEAT');
+ const row=e.clientY-rect.top<rect.height/2?'a':'b';
+ if(row!==id){msg('● TOCCA LA WAVEFORM '+id.toUpperCase());return}
+ const d=decks[id];
+ if(!d.audio.paused){msg('● METTI IN PAUSA IL DECK '+id.toUpperCase());return}
+ const fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+ const at=d.audio.currentTime+(fraction-.5)*8*(d.audio.playbackRate||1);
+ if(at<0||at>(d.duration||d.audio.duration)){msg('● SCEGLI UN PUNTO VALIDO DEL BRANO');return}
+ const snapping=gridSnapDeck===id,selected=snapping?nearestBassAttack(d,at):at;
+ if(selected==null){msg('● NESSUN ATTACCO VICINO AL TOCCO · PROVA UN ALTRO KICK O USA CALIBRA');return}
+ const period=60/d.base,old=d.beatOffset;
+ const shift=((selected-old+1.5*period)%period)-.5*period;
+ if(!applyBeatGridOffset(id,selected)){msg('● CALIBRAZIONE NON DISPONIBILE');return}
+ gridPickDeck=null;gridSnapDeck=null;refreshGridPickButtons();
+ msg('● GRID '+id.toUpperCase()+(Math.abs(shift)<.004?' · GIÀ ALLINEATA AL KICK':' · SPOSTATA DI '+Math.round(shift*1000)+' ms')+(snapping?' · ATTACCO AUDIO':' · CALIBRAZIONE MANUALE'));
 });
 // Estimate the rhythmic grid from rises in the waveform's true audio envelope.
 // The envelope and beat lines share the same source-time coordinates.
@@ -1482,6 +1485,18 @@ function analyzeKickGrid(buffer,bpm){
  }
  const avg=total/Math.max(1,count);
  if(avg<.000002)return null;
+ // Preserve bass-frequency onset times so a user can snap to a chosen kick.
+ const transients=[];
+ const threshold=Math.max(avg*2,globalMax*.0015);
+ for(let i=2;i<count-2;i++){
+  if(attacks[i]<threshold||attacks[i]<attacks[i-1]||attacks[i]<attacks[i+1])continue;
+  if(bass[i]<globalMax*.035)continue;
+  let k=i,edge=Math.max(globalMax*.006,bass[i]*.18);
+  while(k>0&&i-k<9&&bass[k-1]>edge)k--;
+  const time=k*hop/sr;
+  if(!transients.length||time-transients[transients.length-1]>.035)transients.push(time);
+ }
+ if(bass[0]>globalMax*.03&&(!transients.length||transients[0]>.025))transients.unshift(0);
  const dt=hop/sr;
  const interp=t=>{
   const x=t/dt;
@@ -1517,23 +1532,39 @@ function analyzeKickGrid(buffer,bpm){
  // Avoid reporting a successful snap for tracks lacking a stable kick pulse.
  const reliable=contrast>=1.5&&bestScore>=avg*.85;
  if(Math.min(bestOffset,period-bestOffset)<.008)bestOffset=0;
- return {offset:bestOffset,score:bestScore,contrast,reliable};
+ return {offset:bestOffset,score:bestScore,contrast,reliable,transients};
 }
-function estimateVisualGridOffset(d){
- return d?.kickGridAnalysis?.reliable?d.kickGridAnalysis.offset:null;
+// Choosing a specific kick fixes the ambiguity of one global automatic phase.
+let gridSnapDeck=null;
+function refreshGridPickButtons(){
+ for(const id of ['a','b']){
+  const snap=$('grid-snap-'+id),manual=$('grid-cal-'+id);
+  snap.classList.toggle('active',gridSnapDeck===id);
+  snap.setAttribute('aria-pressed',String(gridSnapDeck===id));
+  manual.classList.toggle('active',gridPickDeck===id);
+  manual.setAttribute('aria-pressed',String(gridPickDeck===id));
+ }
+}
+function nearestBassAttack(d,at){
+ const points=d.kickGridAnalysis?.transients;
+ if(!points?.length)return null;
+ let nearest=null,best=Infinity;
+ for(const t of points){
+  if(t>at+.11)break;
+  const dist=Math.abs(t-at);
+  if(dist<best){best=dist;nearest=t}
+ }
+ return best<=Math.min(.11,60/d.base*.22)?nearest:null;
 }
 for(const id of ['a','b']){
+ $('grid-snap-'+id).setAttribute('aria-pressed','false');
  $('grid-snap-'+id).onclick=()=>{
   const d=decks[id];
-  if(!d||d.beatOffset==null){msg('● AGGANCIA GRID '+id.toUpperCase()+' · ATTENDI L’ANALISI DEL BRANO');return}
-  const offset=estimateVisualGridOffset(d);
-  if(offset==null){msg('● GRID '+id.toUpperCase()+' · ATTACCO CASSA NON AFFIDABILE · USA CALIBRA '+id.toUpperCase());return}
-  const old=d.beatOffset,period=60/d.base;
-  if(Math.abs(((offset-old+1.5*period)%period)-.5*period)<.008){msg('● GRID '+id.toUpperCase()+' · GIÀ ALLINEATA AGLI ATTACCHI RILEVATI');return}
-  if(applyBeatGridOffset(id,offset)){
-   const diff=((offset-old+1.5*period)%period)-.5*period;
-   msg('● GRID '+id.toUpperCase()+' · AGGANCIO APPLICATO '+Math.round(diff*1000)+' ms');
-  }
+  if(!d||d.beatOffset==null||!d.audio.src){msg('● AGGANCIA GRID '+id.toUpperCase()+' · BRANO NON PRONTO');return}
+  if(!d.audio.paused){msg('● AGGANCIA GRID '+id.toUpperCase()+' · METTI IN PAUSA IL DECK');return}
+  gridSnapDeck=gridSnapDeck===id?null:id;gridPickDeck=null;
+  refreshGridPickButtons();
+  msg(gridSnapDeck?'● AGGANCIA GRID '+id.toUpperCase()+' · TOCCA UN KICK SULLA WAVEFORM '+id.toUpperCase():'● AGGANCIO ANNULLATO');
  };
 }
 function drawMeter(analyser,id){if(!analyser)return;const buf=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(buf);let energy=0,peak=0;for(let i=0;i<buf.length;i++){const a=Math.abs(buf[i]);energy+=a*a;peak=Math.max(peak,a)}const rms=Math.sqrt(energy/buf.length),db=20*Math.log10(Math.max(.00001,rms)),level=Math.max(0,Math.min(100,(db+54)/54*100));$('meter-'+id).style.width=level.toFixed(1)+'%';$('clip-'+id).classList.toggle('clipping',peak>=.98)}
