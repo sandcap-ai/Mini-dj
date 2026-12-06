@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
 import android.graphics.Color;
+import android.graphics.Movie;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -27,10 +28,10 @@ public class MainActivity extends Activity {
         screen.setPadding(dp(22), dp(26), dp(22), dp(24));
         screen.setBackgroundColor(Color.rgb(18,21,26));
         label(screen, "LA ZIA • FINESTRELLA", 23);
-        label(screen, "Un avatar animato da spostare sopra Mini DJ o altre applicazioni.", 15);
+        label(screen, "Voce simulata e gesti naturali in una finestra sopra Mini DJ.", 15);
         status = label(screen, "", 13);
         Button pick = new Button(this);
-        pick.setText("Scegli il volto animato (GIF)");
+        pick.setText("Scegli il volto animato (GIF v3)");
         pick.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -56,25 +57,41 @@ public class MainActivity extends Activity {
             Intent stop = new Intent(this, OverlayService.class); stop.setAction(OverlayService.STOP); startService(stop);
         });
         screen.addView(close);
-        label(screen, "Anteprima visiva: non è una videochiamata con ChatGPT e le labbra non sono sincronizzate con la voce.", 13);
+        label(screen, "Auto alterna ascolto, parlato e scrittura in modo dimostrativo. Puoi scegliere manualmente lo stato nella finestrella. Non rileva la voce di ChatGPT né il mio lavoro reale.", 13);
         setContentView(screen);
     }
     @Override public void onResume() {
         super.onResume();
-        if (status != null) status.setText((Settings.canDrawOverlays(this) ? "Permesso finestra: concesso." : "Permesso finestra: da concedere.") +
-            (new File(getFilesDir(), "avatar.gif").exists() ? " Avatar caricato." : " Scegli prima la GIF del volto."));
+        if (status != null) {
+            boolean hasGif = new File(getFilesDir(), "avatar.gif").exists();
+            boolean v3 = getSharedPreferences("avatar", MODE_PRIVATE).getBoolean("storyboard_v3", false);
+            status.setText((Settings.canDrawOverlays(this) ? "Permesso finestra: concesso." : "Permesso finestra: da concedere.") +
+                (hasGif ? (v3 ? " Volto v3 importato: modalità disponibili." : " GIF precedente importata: usa la v3 per i nuovi movimenti.") : " Scegli prima la GIF del volto."));
+        }
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request != PICK_IMAGE || result != RESULT_OK || data == null || data.getData() == null) return;
+        File gif = new File(getFilesDir(), "avatar.gif");
         try (InputStream source = getContentResolver().openInputStream(data.getData());
-             OutputStream target = new FileOutputStream(new File(getFilesDir(), "avatar.gif"))) {
+             OutputStream target = new FileOutputStream(gif)) {
             if (source == null) throw new IOException("File non accessibile");
             byte[] buffer = new byte[8192]; int n;
             while ((n = source.read(buffer)) > 0) target.write(buffer, 0, n);
-            status.setText("Volto caricato! Ora premi Apri la finestrella.");
-            // Close the previous preview if any so reopening uses the new file.
-            Intent stop = new Intent(this, OverlayService.class); stop.setAction(OverlayService.STOP); startService(stop);
-        } catch (Exception ex) { status.setText("Impossibile importare l'immagine: " + ex.getMessage()); }
+        } catch (Exception ex) {
+            status.setText("Impossibile importare l'immagine: " + ex.getMessage()); return;
+        }
+        try {
+            Movie test = Movie.decodeFile(gif.getAbsolutePath());
+            boolean v3 = test != null && test.width() == 311 && test.height() == 307 &&
+                Math.abs(test.duration() - 2400) < 80;
+            getSharedPreferences("avatar", MODE_PRIVATE).edit().putBoolean("storyboard_v3", v3).apply();
+            status.setText(v3
+                ? "GIF v3 caricata: Auto, Ascolta, Parla e Scrive. Apri la finestrella."
+                : "GIF caricata. Per i movimenti separati, scegli Zia_movimenti_v3.gif.");
+        } catch (Exception ex) { status.setText("GIF importata, ma formato non riconosciuto."); }
+        Intent stop = new Intent(this, OverlayService.class);
+        stop.setAction(OverlayService.STOP);
+        startService(stop);
     }
 }

@@ -1,4 +1,5 @@
 package it.mond.daur.ziaoverlay;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -15,6 +16,7 @@ public class OverlayService extends Service {
     private WindowManager wm;
     private View panel;
     private AnimatedImageDrawable animation;
+    private AvatarMotionView motion;
     private int dp(int n) { return (int)(getResources().getDisplayMetrics().density * n); }
     @Override public android.os.IBinder onBind(Intent i) { return null; }
     @Override public int onStartCommand(Intent i, int flags, int startId) {
@@ -35,7 +37,10 @@ public class OverlayService extends Service {
         return START_STICKY;
     }
     private void showPanel() {
-        final int width=dp(220), height=dp(258);
+        File gif = new File(getFilesDir(), "avatar.gif");
+        boolean storyboard = gif.exists() &&
+            getSharedPreferences("avatar", MODE_PRIVATE).getBoolean("storyboard_v3", false);
+        final int width = dp(220), height = dp(storyboard ? 299 : 258);
         wm=(WindowManager)getSystemService(WINDOW_SERVICE);
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -44,8 +49,9 @@ public class OverlayService extends Service {
         root.setBackground(bg); root.setElevation(dp(12)); root.setClipToOutline(true);
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(Color.rgb(39,43,51));
-        TextView drag=new TextView(this); drag.setText("  ⋮⋮  ZIA · ANTEPRIMA"); drag.setTextColor(Color.WHITE);
-        drag.setTextSize(11); drag.setGravity(Gravity.CENTER_VERTICAL);
+        TextView drag=new TextView(this);
+        drag.setText(storyboard ? "  ⋮⋮  ZIA · MOVIMENTI" : "  ⋮⋮  ZIA · ANTEPRIMA");
+        drag.setTextColor(Color.WHITE); drag.setTextSize(11); drag.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(drag,new LinearLayout.LayoutParams(0,dp(36),1));
         TextView close=new TextView(this); close.setText("×");close.setTextColor(Color.WHITE);
         close.setTextSize(24);close.setGravity(Gravity.CENTER);close.setContentDescription("Chiudi la finestrella");
@@ -54,21 +60,58 @@ public class OverlayService extends Service {
         root.addView(bar,new LinearLayout.LayoutParams(-1,dp(36)));
         FrameLayout content=new FrameLayout(this);
         content.setBackgroundColor(Color.BLACK);
-        File gif=new File(getFilesDir(),"avatar.gif");
         if(gif.exists()) {
             try {
-                ImageDecoder.Source src=ImageDecoder.createSource(gif);
-                android.graphics.drawable.Drawable image=ImageDecoder.decodeDrawable(src);
-                ImageView photo=new ImageView(this);
-                photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                photo.setImageDrawable(image);
-                content.addView(photo,new FrameLayout.LayoutParams(-1,-1));
-                if(image instanceof AnimatedImageDrawable) {
-                    animation=(AnimatedImageDrawable)image; animation.setRepeatCount(AnimatedImageDrawable.REPEAT_INFINITE);animation.start();
+                if (storyboard) {
+                    AvatarMotionView animated = new AvatarMotionView(this, gif);
+                    if (!animated.isLoaded()) throw new IllegalStateException("GIF non compatibile");
+                    motion = animated;
+                    content.addView(animated, new FrameLayout.LayoutParams(-1,-1));
+                } else {
+                    ImageDecoder.Source src=ImageDecoder.createSource(gif);
+                    Drawable image=ImageDecoder.decodeDrawable(src);
+                    ImageView photo=new ImageView(this);
+                    photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    photo.setImageDrawable(image);
+                    content.addView(photo,new FrameLayout.LayoutParams(-1,-1));
+                    if(image instanceof AnimatedImageDrawable) {
+                        animation=(AnimatedImageDrawable)image;
+                        animation.setRepeatCount(AnimatedImageDrawable.REPEAT_INFINITE);
+                        animation.start();
+                    }
                 }
-            } catch (Exception e) { addPlaceholder(content); }
+            } catch (Exception e) { addPlaceholder(content); storyboard = false; motion = null; }
         } else addPlaceholder(content);
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        if (motion != null) {
+            final String[] labels = {"Auto", "Ascolta", "Parla", "Scrive"};
+            final int[] states = {AvatarMotionView.AUTO, AvatarMotionView.ASCOLTO,
+                AvatarMotionView.PARLO, AvatarMotionView.SCRIVO};
+            final TextView[] buttons = new TextView[labels.length];
+            LinearLayout modes = new LinearLayout(this);
+            modes.setPadding(dp(4), dp(3), dp(4), dp(3));
+            modes.setBackgroundColor(Color.rgb(28,32,38));
+            for (int i=0; i<labels.length; i++) {
+                final int index=i;
+                TextView choice = new TextView(this);
+                choice.setText(labels[i]); choice.setTextColor(Color.WHITE);
+                choice.setTextSize(11);choice.setGravity(Gravity.CENTER);
+                choice.setContentDescription("Animazione: "+labels[i]);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,dp(36),1f);
+                p.setMargins(dp(1),0,dp(1),0);
+                modes.addView(choice,p);
+                buttons[i]=choice;
+                choice.setOnClickListener(v -> {
+                    if (motion != null) motion.setMode(states[index]);
+                    for (int k=0; k<buttons.length; k++)
+                        if (buttons[k] != null) buttons[k].setBackgroundColor(
+                            k==index ? Color.rgb(48,105,88) : Color.rgb(53,58,67));
+                });
+            }
+            for (int k=0; k<buttons.length; k++)
+                buttons[k].setBackgroundColor(k==0?Color.rgb(48,105,88):Color.rgb(53,58,67));
+            root.addView(modes,new LinearLayout.LayoutParams(-1,dp(42)));
+        }
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
             width,height,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
@@ -98,6 +141,7 @@ public class OverlayService extends Service {
     }
     @Override public void onDestroy() {
         if(animation!=null){animation.stop();animation=null;}
+        motion=null;
         if(panel!=null&&wm!=null){try{wm.removeView(panel);}catch(Exception ignored){}}
         panel=null;super.onDestroy();
     }
